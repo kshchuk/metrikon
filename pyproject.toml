@@ -1,0 +1,46 @@
+[project]
+name = "metrikon"
+version = "0.1.0"
+description = "Toolkit for digitising archival metrical books and family archives: scan stitching, handwritten text recognition, human review queue, identity resolution and export to Gramps Web."
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+keywords = ["htr", "ocr", "genealogy", "archives", "metrical-books", "gramps", "trocr", "kraken"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: Image Recognition",
+    "Topic :: Sociology :: Genealogy",
+    "Intended Audience :: Science/Research",
+]
+dependencies = [
+    "pymupdf>=1.24",
+    "pillow>=10.4",
+    "numpy>=1.26",
+    "opencv-python-headless>=4.10",
+    "tqdm>=4.66",
+]
+
+[project.optional-dependencies]
+# Web review queue (annotation site).
+web = ["fastapi>=0.110", "uvicorn>=0.29", "pydantic>=2.6"]
+# Probabilistic record linkage for identity resolution.
+identity = ["splink>=4.0", "duckdb>=1.0"]
+dev = ["pytest>=8", "httpx>=0.27", "ruff>=0.5"]
+all = ["metrikon[web,identity]"]
+
+[project.scripts]
+metrikon = "metrikon.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["metrikon"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+
+[tool.ruff]
+line-length = 100

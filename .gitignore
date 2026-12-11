@@ -1,0 +1,31 @@
+# Environments
+.venv/
+.venv-htr/
+.venv-kraken/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.idea/
+.vscode/
+.DS_Store
+
+# Everything generated or private stays out of git:
+# scans, crops, database, model weights, exports.
+data/
+models/
+*.zip
+*.pdf
+*.db
+*.db-wal
+*.db-shm
+
+# Local configuration and secrets
+metrikon.toml
+config/router.toml
+config/places.csv
+docs/knowledge.md
+.env
+*.env
+!.env.example
+deploy/gramps-web/.env

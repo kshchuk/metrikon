@@ -1,0 +1,10 @@
+# Gazetteer for metrikon.places: copy to config/places.csv and replace the rows with your places.
+# Columns: name,variants,lat,lon,admin. Variants are spellings seen in the documents, separated by "|";
+# they are compared by word skeleton (script and diacritics do not matter). Prefix "^" = match at the start.
+# Empty lat/lon are looked up once in OpenStreetMap (Nominatim) unless [places] geocode = false.
+# The first matching row wins. Lines starting with "#" are comments.
+# The rows below are FICTITIOUS placeholders (coordinates near 0,0 in the open sea).
+name,variants,lat,lon,admin
+Example Village,Exampelów|Exampelowo|Ексампелів|^Eksampel,0.0010,0.0020,Fictional District
+Sample Town,Sampleton|Samplowice|Семплтон,0.0030,0.0040,Fictional District
+Testford Mill,Testford|^Testf,0.0050,0.0060,Fictional District

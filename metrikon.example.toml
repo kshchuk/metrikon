@@ -1,0 +1,76 @@
+# metrikon configuration — copy to metrikon.toml and edit.
+# Every key is optional: anything you leave out falls back to the built-in
+# default in metrikon/config.py (DEFAULTS), which documents each key in full.
+# Secrets (API keys, tokens) never go here — see .env.example.
+
+[archive]
+name = "Example Parish Archive"
+# ISO 639-1 codes of the languages in the documents (drives prompts,
+# Tesseract languages and normalisation).
+languages = ["pl", "la", "de", "uk"]
+# Language of normalised text, translations and chat answers.
+target_language = "en"
+# Surnames of the family (families) the archive is about. Used as a prior by
+# identity resolution and to choose the home person of the tree.
+# Leave empty to treat everyone equally.
+focus_surnames = []          # e.g. ["Nowak", "Kowalski"]
+year_min = 1780
+year_max = 1950
+
+[paths]
+# Relative paths are resolved against the repository root.
+models = "models"
+router = "config/router.toml"        # copy from config/router.example.toml
+places = "config/places.csv"         # copy from config/places.example.csv
+knowledge = "docs/knowledge.md"      # optional free-form notes for the chat
+
+[ingest]
+# Encoding of file names in zips written without the UTF-8 flag.
+zip_encoding = "cp866"
+
+[vlm]
+# Local vision-language model (ollama) for sheet classification and drafts.
+ollama_url = "http://127.0.0.1:11434"
+model = "qwen3-vl:8b"
+
+[cloud]
+# Optional: any OpenAI-compatible endpoint (hosted or self-hosted, e.g. a
+# vLLM or llama.cpp server). Empty base_url keeps everything local.
+base_url = ""                        # e.g. "https://llm.example.org/v1"
+api_key_env = "METRIKON_LLM_API_KEY"
+model = ""                           # vision model for line/block HTR
+model_pro = ""                       # stronger model for doubtful lines
+text_model = ""                      # normalisation, translation, facts
+embed_model = ""                     # embeddings for the archive chat
+usd_per_mtok_in = 0.0
+usd_per_mtok_out = 0.0
+budget_usd = 0.0                     # hard stop per run; 0 = no guard
+
+[remote]
+# Optional hub/worker split (docs/DEPLOY.md). Leave empty on one machine.
+hub = ""                             # e.g. "archivist@hub.example.org"
+hub_dir = ""                         # e.g. "/srv/metrikon"
+
+[web]
+host = "127.0.0.1"
+port = 8848
+auth_mode = "invite"                 # header | invite | lan | dev
+auth_header = "Cf-Access-Authenticated-User-Email"
+public_url = ""                      # e.g. "https://review.example.org"
+
+[gramps]
+url = ""                             # e.g. "https://tree.example.org"
+
+[identity]
+name_language = "uk"
+# Receipts that name the payer by given name only: given name -> surname.
+receipt_payers = {}                  # e.g. { "Jan" = "Nowak" }
+
+[gedcom]
+home_person = ""                     # "Given Surname [birth year]"
+home_place = ""
+
+# Extra LoRA adapters as HTR engines (see docs/TRAINING.md):
+# [htr.adapters.my-kurrent]
+# repo = "owner/adapter-repo"        # or: path = "models/ft/my-kurrent"
+# base = "trocr-kurrent"

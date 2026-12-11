@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Local mirror of the review queue on http://127.0.0.1:8848 - review without
+     network. Decisions travel to the hub through org.metrikon.sync.
+     Template: @ROOT@, @PYTHON@ and @HOME@ are filled in by
+     sh deploy/worker/install-agents.sh, which installs all agents. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>org.metrikon.mirror</string>
+  <key>WorkingDirectory</key><string>@ROOT@</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@PYTHON@</string><string>-u</string>
+    <string>-m</string><string>metrikon.cli</string>
+    <string>serve</string>
+    <string>--lan</string>
+    <string>--host</string>
+    <string>127.0.0.1</string>
+    <string>--port</string>
+    <string>8848</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>StandardOutPath</key><string>@HOME@/Library/Logs/org.metrikon.mirror.log</string>
+  <key>StandardErrorPath</key><string>@HOME@/Library/Logs/org.metrikon.mirror.log</string>
+</dict>
+</plist>
