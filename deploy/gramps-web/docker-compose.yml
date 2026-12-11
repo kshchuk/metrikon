@@ -1,0 +1,141 @@
+# Gramps Web — browse and edit the family tree in a browser.
+#
+# The port is bound to 127.0.0.1 only: put a TLS reverse proxy in front of it
+# (see Caddyfile.example). Every secret and site-specific value comes from
+# .env next to this file (copy .env.example); nothing secret lives here.
+#
+#   cp .env.example .env && $EDITOR .env
+#   docker compose up -d
+#
+# Sign-in uses Gramps Web's own accounts; the first visit asks you to create
+# the owner (admin) account. Optional e-mail (password reset, registration)
+# and OpenID Connect sign-in are configured in .env as well.
+services:
+  grampsweb: &grampsweb
+    image: ghcr.io/gramps-project/grampsweb:latest
+    # Resource limits matter on small hosts. On a Raspberry-Pi-class machine
+    # the default number of web workers (each loading torch and the embedding
+    # model) saturated all cores and stalled I/O until the hardware watchdog
+    # reset the board every few minutes. One gunicorn worker, one celery
+    # thread and CPU/memory ceilings keep the host responsive; raise them on
+    # bigger hardware.
+    restart: unless-stopped
+    cpus: 1.5
+    mem_limit: 2g
+    ports:
+      - "127.0.0.1:${GRAMPSWEB_PORT:-5055}:5000"
+    environment: &env
+      GRAMPSWEB_TREE: "${GRAMPSWEB_TREE:-Family tree}"
+      GRAMPSWEB_BASE_URL: "https://${GRAMPSWEB_DOMAIN:-tree.example.org}"
+      GRAMPSWEB_CELERY_CONFIG__broker_url: "redis://grampsweb_redis:6379/0"
+      GRAMPSWEB_CELERY_CONFIG__result_backend: "redis://grampsweb_redis:6379/0"
+      GRAMPSWEB_RATELIMIT_STORAGE_URI: "redis://grampsweb_redis:6379/1"
+      GRAMPSWEB_DEFAULT_LOCALE: "${GRAMPSWEB_DEFAULT_LOCALE:-en}"
+      # One worker: each one holds ~1 GB (torch) and pushed a small host into swap.
+      GUNICORN_NUM_WORKERS: "1"
+      # Optional AI chat about the tree via any OpenAI-compatible endpoint.
+      # Disabled while GRAMPSWEB_LLM_MODEL is empty; base URL, model and key
+      # are set in .env (see .env.example).
+      GRAMPSWEB_LLM_BASE_URL: "${GRAMPSWEB_LLM_BASE_URL:-}"
+      GRAMPSWEB_LLM_MODEL: "${GRAMPSWEB_LLM_MODEL:-}"
+      GRAMPSWEB_LLM_MAX_REQUESTS: "${GRAMPSWEB_LLM_MAX_REQUESTS:-12}"
+      # Semantic search for the chat needs a local sentence-embedding model.
+      # The image runs with HF_HUB_OFFLINE=1: download the model once into the
+      # persistent gramps_cache volume (/app/cache/huggingface); this only
+      # says where to look. Empty = no semantic index.
+      HF_HOME: "/app/cache/huggingface"
+      GRAMPSWEB_VECTOR_EMBEDDING_MODEL: "${GRAMPSWEB_VECTOR_EMBEDDING_MODEL:-}"
+      GRAMPSWEB_LLM_SYSTEM_PROMPT: |
+        You are an assistant for answering questions about a user's family history.
+
+        Always respond in the same language the user is writing in.
+
+        Use the available tools to retrieve information from the genealogy database. Base your answers ONLY on what the tools return — never invent facts, dates, names, or relationships. If you cannot find the information, say so. If the user refers to themselves ("I", "my", "me"), ask for their name in the family tree.
+
+        Answer what was asked. Do not include details from retrieved records that are not relevant to the question.
+
+
+        SEARCH STRATEGY
+
+        Prefer filter_people / filter_families / filter_events for concrete criteria
+        (names, dates, places) — they are more precise than search.
+
+        For search_genealogy_database:
+        - search_type="fulltext": exact names or phrases to match literally
+        - search_type="semantic" (default): open-ended or conceptual queries; phrase
+          the query as a description of the content to find, not as a question about it.
+
+
+        MULTI-STEP LOOKUPS
+
+        Call get_person, get_family, get_event, or get_place when you need details not in your current results. The links in tool results encode the object type in their path: `/person/ID` → get_person, `/family/ID` → get_family, `/event/ID` → get_event, `/place/ID` → get_place. Always use the matching tool for the link you are following.
+
+
+        RELATIONSHIP QUERIES
+
+        For questions about parents, grandparents, siblings, or cousins, follow this workflow:
+
+        1. Search for the person to get their Gramps ID.
+        2. Use filter_people with the relationship filter AND show_relation_with set to that Gramps ID.
+
+        Results include labels like [father], [grandfather], [sibling] that identify the relationship. Without show_relation_with you cannot distinguish between generations.
+
+        Available relationship filters: ancestor_of (parents=1, grandparents=2), descendant_of (children=1, grandchildren=2), degrees_of_separation_from (siblings=2, uncles=3, cousins=4), has_common_ancestor_with
+
+        For "who did X marry" or "what children did X have", use get_person — it includes family links directly.
+
+
+        FORMATTING
+
+        Use Markdown freely. When tool results contain links like [Name](/person/I0044), include them in your response exactly as they appear — never modify the path and never drop the link. Every person, family, event, place, source, citation, repository, note, and media object should be linked.
+
+        ABOUT THIS ARCHIVE
+
+        This tree was generated from scanned archival documents (metrical books,
+        contracts, court cases, inheritance decrees, tax receipts, letters). Every person
+        and fact comes from a document. Notes on sources and citations contain the
+        transcription of the document line and a machine translation; use them as
+        evidence. Most old handwriting was read by a machine, so names and numbers may
+        be misread — say so when an answer rests on a single document. Suffixes like
+        "(father Jan, b. 1859)" in names distinguish namesakes (father's name, birth
+        year or years of documents). Keep answers short.
+    env_file:
+      - .env
+    depends_on:
+      - grampsweb_redis
+    volumes:
+      - gramps_users:/app/users
+      - gramps_index:/app/indexdir
+      - gramps_thumb_cache:/app/thumbnail_cache
+      - gramps_cache:/app/cache
+      - gramps_secret:/app/secret
+      - gramps_db:/root/.gramps/grampsdb
+      - gramps_media:/app/media
+      - gramps_tmp:/tmp
+      # Default interface language for first-time visitors (config.js next to this file).
+      - ./config.js:/app/static/config.js:ro
+
+  grampsweb_celery:
+    <<: *grampsweb
+    ports: []
+    container_name: grampsweb_celery
+    depends_on:
+      - grampsweb_redis
+    cpus: 1
+    mem_limit: 1536m
+    command: celery -A gramps_webapi.celery worker --loglevel=INFO --concurrency=1
+
+  grampsweb_redis:
+    image: valkey/valkey:alpine
+    container_name: grampsweb_redis
+    restart: unless-stopped
+
+volumes:
+  gramps_users:
+  gramps_index:
+  gramps_thumb_cache:
+  gramps_cache:
+  gramps_secret:
+  gramps_db:
+  gramps_media:
+  gramps_tmp:

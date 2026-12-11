@@ -1,0 +1,32 @@
+# systemd unit for the hub: the web review queue on loopback.
+#
+# Adjust before installing (see docs/DEPLOY.md):
+#   User=/Group=   the account that owns the checkout
+#   /srv/metrikon  the checkout (repository root with .venv/ and data/)
+# Install: sh deploy/hub/install-root.sh
+[Unit]
+Description=metrikon: archive database and web review queue
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=metrikon
+Group=metrikon
+WorkingDirectory=/srv/metrikon
+# Per-host settings and secrets, one VAR=value per line, chmod 600, e.g.
+#   METRIKON_AUTH_MODE=invite
+#   METRIKON_LLM_API_KEY=...
+# The leading "-" makes the file optional.
+EnvironmentFile=-/srv/metrikon/metrikon.env
+Environment=PATH=/srv/metrikon/.venv/bin:/usr/local/bin:/usr/bin:/bin
+# Always loopback: the site is exposed only through the reverse proxy. In
+# header mode `metrikon serve` refuses any other address.
+ExecStart=/srv/metrikon/.venv/bin/python -m metrikon.cli serve --host 127.0.0.1 --port 8848
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,1777 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>__ARCHIVE_NAME__ — review</title>
+<style>
+  :root {
+    --bg:#f7f5f0; --card:#fff; --ink:#22201c; --muted:#6b665d;
+    --line:#ddd8cd; --accent:#7a5c3e; --ok:#2f6b4f; --warn:#8a6a1f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#1a1917; --card:#232120; --ink:#ece8e0; --muted:#9a938a;
+            --line:#38342f; --accent:#c49a6c; --ok:#6fbf95; --warn:#d4ab4f; }
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { position:sticky; top:0; z-index:5; background:var(--card);
+           border-bottom:1px solid var(--line); padding:10px 14px;
+           display:flex; align-items:center; gap:12px; }
+  .bar { flex:1; height:8px; background:var(--line); border-radius:4px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--ok); width:0; transition:width .3s; }
+  .who { font-size:12px; color:var(--muted); white-space:nowrap; }
+  main { padding:14px; max-width:1100px; margin:0 auto; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px;
+          padding:16px; margin-bottom:14px; }
+  h1 { font-size:19px; margin:0 0 4px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:12px; }
+  .metrics { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+  .metrics span { background:var(--bg); border:1px solid var(--line);
+                  border-radius:999px; padding:3px 11px; font-size:13px; }
+  .hint { font-size:13px; color:var(--muted); font-style:italic; margin-top:6px; }
+  .imgs { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:14px 0; }
+  /* An element's own display:grid is more specific than the UA rule for
+     [hidden], so without this line the "closed" toggle hides nothing. */
+  [hidden] { display:none !important; }
+  @media (max-width:700px) { .imgs { grid-template-columns:1fr; } }
+  .imgs figure { margin:0; }
+  .imgs img { width:100%; border:1px solid var(--line); border-radius:8px;
+              background:#fff; cursor:zoom-in; display:block; }
+  .imgs figcaption { font-size:12px; color:var(--muted); margin-top:4px; }
+  .viz { margin:14px 0; }
+  .viz img { width:100%; border:1px solid var(--line); border-radius:8px;
+             background:#fff; cursor:zoom-in; display:block; }
+  .legend { display:flex; gap:16px; font-size:12px; color:var(--muted);
+            margin-top:6px; flex-wrap:wrap; }
+  .legend b { font-weight:600; }
+  .toggle { display:inline-flex; align-items:center; gap:6px; font-size:13px;
+            color:var(--muted); cursor:pointer; padding:8px 0;
+            background:none; border:0; text-align:left; }
+  .toggle:hover { color:var(--ink); }
+  .vizhead { font-size:12px; color:var(--muted); margin-bottom:6px; }
+  .fields { display:grid; gap:10px; margin:12px 0;
+            grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); }
+  .fields label { display:block; font-size:12px; color:var(--muted);
+                  margin-bottom:4px; }
+  .fields select { width:100%; font:inherit; padding:11px 10px;
+                   border-radius:9px; border:1px solid var(--line);
+                   background:var(--bg); color:var(--ink); }
+  .fields select.changed { border-color:var(--accent); }
+  .fields label a.q { display:inline-flex; align-items:center; justify-content:center;
+                      width:18px; height:18px; margin-left:6px; border-radius:50%;
+                      border:1px solid var(--line); font-size:11px; color:var(--muted);
+                      cursor:pointer; text-decoration:none; vertical-align:middle; }
+  .guide h2 { font-size:18px; margin:26px 0 6px; scroll-margin-top:64px; }
+  .guide h2:first-child { margin-top:4px; }
+  .guide .lead { color:var(--muted); font-size:14px; margin:0 0 12px; }
+  .gitem { background:var(--card); border:1px solid var(--line); border-radius:12px;
+           padding:14px 16px; margin:10px 0; }
+  .gitem .gh { display:flex; gap:10px; align-items:baseline; flex-wrap:wrap; }
+  .gitem .gh b { font-size:16px; }
+  .gitem .gh code { font-size:12px; color:var(--muted); }
+  .gitem p { margin:6px 0 0; font-size:14px; }
+  .gitem ul { margin:6px 0 0; padding-left:20px; font-size:14px; }
+  .gitem figure { margin:10px 0 0; }
+  .gitem figure img { width:100%; max-width:760px; border-radius:8px;
+                      border:1px solid var(--line); background:#fff; cursor:zoom-in; display:block; }
+  .gitem figcaption { font-size:12px; color:var(--muted); margin-top:4px; }
+  .gtoc { display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 4px; }
+  .gtoc a { font-size:13px; padding:5px 10px; border:1px solid var(--line);
+            border-radius:8px; color:var(--ink); text-decoration:none; cursor:pointer; }
+  .sw { display:inline-block; width:22px; height:3px; vertical-align:middle;
+        margin-right:5px; border-radius:2px; }
+  .opts { display:flex; flex-direction:column; gap:9px; margin-top:8px; }
+  .opts button.chosen { background:var(--bg); border-width:2px; }
+  .topline { display:flex; justify-content:space-between; align-items:flex-start;
+             gap:10px; }
+  button.back { padding:7px 12px; font-size:13px; color:var(--muted);
+                white-space:nowrap; flex:none; }
+  .prevnote { background:var(--bg); border:1px solid var(--accent);
+              border-radius:9px; padding:9px 12px; font-size:13px; margin:10px 0; }
+  button { font:inherit; padding:14px 16px; border-radius:10px; cursor:pointer;
+           border:1px solid var(--line); background:var(--card); color:var(--ink);
+           text-align:left; }
+  button.primary { border-color:var(--accent); }
+  button:active { transform:scale(.99); }
+  .row { display:flex; gap:9px; margin-top:9px; flex-wrap:wrap; }
+  .row button { flex:1; text-align:center; }
+  textarea { width:100%; min-height:64px; font:inherit; padding:10px;
+             border-radius:9px; border:1px solid var(--line);
+             background:var(--bg); color:var(--ink); resize:vertical; }
+  label.note { display:block; font-size:13px; color:var(--muted); margin:14px 0 5px; }
+  .kbd { font-size:11px; color:var(--muted); }
+  .empty { text-align:center; padding:50px 16px; color:var(--muted); }
+  /* By default the image fits the screen; natural size is one tap away.
+     Otherwise in Safari on iOS a full-size scan (~1900 px) can be neither
+     shrunk nor scrolled: pinch and scroll inside position:fixed do not
+     work there. */
+  #lightbox { position:fixed; inset:0; background:#000e; display:none;
+              z-index:50; overflow:auto; -webkit-overflow-scrolling:touch;
+              align-items:center; justify-content:center; padding:0; }
+  #lightbox.on { display:flex; }
+  #lightbox img { display:block; margin:auto;
+                  max-width:100%; max-height:100vh;
+                  max-height:100dvh; cursor:zoom-in; }
+  #lightbox.zoomed { display:block; }
+  #lightbox.zoomed img { max-width:none; max-height:none;
+                         cursor:zoom-out; }
+  #lbclose { position:fixed; top:calc(env(safe-area-inset-top) + 10px);
+             right:14px; z-index:60; width:42px; height:42px;
+             border-radius:50%; border:0; background:#fff;
+             color:#111; font-size:22px; line-height:1;
+             display:none; align-items:center; justify-content:center;
+             padding:0; cursor:pointer; }
+  #lightbox.on ~ #lbclose, #lbclose.on { display:flex; }
+  #lbhint { position:fixed; bottom:calc(env(safe-area-inset-bottom) + 12px);
+            left:0; right:0; text-align:center; color:#fffc;
+            font-size:12px; z-index:60; display:none;
+            pointer-events:none; }
+  #lbhint.on { display:block; }
+  nav.tabs { display:flex; gap:6px; overflow-x:auto; -webkit-overflow-scrolling:touch;
+             max-width:100%; scrollbar-width:none; }
+  nav.tabs::-webkit-scrollbar { display:none; }
+  /* On a phone the tabs do not fit on one line with the progress bar —
+     move them to their own row, otherwise "Guide" hides past the edge. */
+  @media (max-width:640px) {
+    header { flex-wrap:wrap; row-gap:8px; }
+    nav.tabs { order:3; width:100%; }
+  }
+  nav.tabs a { font-size:13px; padding:5px 11px; border-radius:8px;
+               border:1px solid var(--line); color:var(--muted);
+               text-decoration:none; cursor:pointer; white-space:nowrap; }
+  nav.tabs a.on { color:var(--ink); border-color:var(--accent); }
+  .grid { display:grid; gap:12px;
+          grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); }
+  .tile { background:var(--card); border:1px solid var(--line);
+          border-radius:10px; overflow:hidden; }
+  .tile img { width:100%; height:190px; object-fit:cover; object-position:top;
+              display:block; cursor:zoom-in; background:#fff; }
+  .tile .meta { padding:8px 10px; font-size:12px; }
+  .tile .meta b { display:block; font-weight:600; overflow:hidden;
+                  text-overflow:ellipsis; white-space:nowrap; }
+  .tile .meta span { color:var(--muted); }
+  .tile .act { display:flex; border-top:1px solid var(--line); }
+  .tile .act button { flex:1; border:0; border-radius:0; padding:9px;
+                      font-size:12px; text-align:center; background:transparent; }
+  .filters { display:flex; gap:8px; margin-bottom:14px; flex-wrap:wrap; }
+  .tile.sel { outline:3px solid var(--accent); outline-offset:-3px; }
+  .tile .pick { position:absolute; top:8px; left:8px; width:26px; height:26px;
+                border-radius:50%; background:#fffe; color:#111;
+                display:flex; align-items:center; justify-content:center;
+                font-size:14px; font-weight:700; pointer-events:none; }
+  .tile { position:relative; }
+  .selbar { position:sticky; bottom:0; z-index:6; background:var(--card);
+            border:1px solid var(--accent); border-radius:12px;
+            padding:12px; margin-top:14px;
+            display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .selbar span { flex:1; font-size:14px; }
+  .cfilters { display:grid; gap:10px; margin-bottom:12px;
+              grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); }
+  .cfilters label { font-size:12px; color:var(--muted); display:block; }
+  .cfilters select, .cfilters input { display:block; width:100%; margin-top:4px; font:inherit;
+              font-size:14px; padding:9px; border-radius:9px; border:1px solid var(--line);
+              background:var(--bg); color:var(--ink); }
+  .ctile { cursor:pointer; }
+  .ctile img { cursor:pointer; }
+  .chips { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+  .chips span { font-size:11px; color:var(--ink); background:var(--bg);
+                border:1px solid var(--line); border-radius:999px; padding:1px 7px; }
+  i.who-h { color:var(--ok); font-style:normal; }
+  i.who-a { color:var(--muted); }
+  a.reset { color:var(--accent); cursor:pointer; margin-left:8px; }
+  ul.hist { font-size:13px; padding-left:18px; margin:6px 0 0; }
+  table.inv { width:100%; border-collapse:collapse; font-size:14px; }
+  table.inv th, table.inv td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); }
+  table.inv th { font-size:12px; color:var(--muted); font-weight:500; }
+  table.inv tr.revoked td { color:var(--muted); }
+  .badge { font-size:11px; border:1px solid var(--accent); border-radius:999px; padding:1px 7px; }
+  textarea.tx { font-size:19px; line-height:1.5; min-height:72px;
+                font-family: Georgia, "Times New Roman", serif; }
+  .txline img { cursor:zoom-in; background:#fff; image-rendering:auto; }
+  .chars { display:flex; flex-wrap:wrap; gap:5px; margin:6px 0 0; align-items:center; }
+  .chars span { font-size:11px; color:var(--muted); min-width:62px; }
+  .chars button { padding:6px 9px; font-size:16px; text-align:center; min-width:34px; }
+  .blk { margin:12px 0; }
+  .blk2 { display:grid; grid-template-columns:minmax(0,1fr) 250px; gap:12px; margin:12px 0;
+          align-items:start; }
+  @media (max-width:720px) { .blk2 { grid-template-columns:1fr; } }
+  #blktext { width:100%; min-height:160px; line-height:1.9; font-size:15px; resize:vertical; }
+  .blkcol { display:flex; flex-direction:column; gap:4px; }
+  .blkside { display:flex; align-items:center; gap:8px; }
+  .blkn { flex:none; width:30px; text-align:center; cursor:pointer; color:var(--muted);
+          border:1px solid var(--line); border-radius:6px; padding:3px 0; font-size:13px; }
+  .blkn:hover { color:inherit; }
+  .blkside select { flex:1; min-width:0; }
+  .blkkind { width:100%; font:inherit; font-size:13px; padding:6px 8px;
+             border-radius:8px; border:1px solid var(--line);
+             background:var(--bg); color:var(--ink); }
+  h1 a.q { display:inline-flex; align-items:center; justify-content:center; width:20px;
+           height:20px; margin-left:8px; border-radius:50%; border:1px solid var(--line);
+           font-size:12px; color:var(--muted); cursor:pointer; vertical-align:middle; }
+</style>
+</head>
+<body>
+<header>
+  <strong style="font-size:14px;max-width:28vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
+    title="__ARCHIVE_NAME__">__ARCHIVE_NAME__</strong>
+  <div class="bar"><i id="bar"></i></div>
+  <nav class="tabs">
+    <a id="tab-queue" class="on" onclick="go('queue')">Queue</a>
+    <a id="tab-arch" onclick="go('arch')">Archive</a>
+    <a id="tab-ask" onclick="go('ask')" hidden>Ask</a>
+    <a id="tab-sheets" onclick="go('sheets')">Stitched</a>
+    <a id="tab-classes" onclick="go('classes')">Labelled</a>
+    <a id="tab-tx" onclick="go('tx')">Lines</a>
+    <a id="tab-guide" onclick="go('guide')">Guide</a>
+    <a id="tab-compute" onclick="go('compute')" hidden>Compute</a>
+    <a id="tab-access" onclick="go('access')" hidden>Access</a>
+  </nav>
+  <div class="who" id="who">…</div>
+</header>
+<main id="main"><div class="empty">Loading…</div></main>
+<div id="lightbox"><img id="lbimg" alt=""></div>
+<button id="lbclose" aria-label="Close">&times;</button>
+<div id="lbhint">tap the image to enlarge · ✕ to close</div>
+
+<script>
+let task = null;
+let view = 'queue';
+
+// In local-network mode a decision is signed with the name the person typed
+// themselves. On a home network it can be faked — a deliberate trade-off:
+// the name is there to know who said what, not to catch anyone.
+function reviewerName() {
+  let n = null;
+  try { n = localStorage.getItem('metrikon_name'); } catch (e) {}
+  return n || '';
+}
+function askName() {
+  const n = (prompt('How should we sign your decisions? (the name is shown next to them)')
+             || '').trim();
+  if (n) { try { localStorage.setItem('metrikon_name', n); } catch (e) {} }
+  return n;
+}
+
+const origFetch = window.fetch.bind(window);
+window.fetch = (url, opts) => {
+  opts = opts || {};
+  const h = new Headers(opts.headers || {});
+  const n = reviewerName();
+  // Headers are latin-1, so the name is percent-encoded, otherwise any
+  // non-Latin name breaks.
+  if (n) h.set('X-Metrikon-Reviewer', encodeURIComponent(n));
+  return origFetch(url, Object.assign({}, opts, {headers: h}));
+};
+
+function go(v) {
+  view = v;
+  document.getElementById('tab-queue').className = v === 'queue' ? 'on' : '';
+  document.getElementById('tab-arch').className = v === 'arch' ? 'on' : '';
+  document.getElementById('tab-ask').className = v === 'ask' ? 'on' : '';
+  document.getElementById('tab-sheets').className = v === 'sheets' ? 'on' : '';
+  document.getElementById('tab-guide').className = v === 'guide' ? 'on' : '';
+  document.getElementById('tab-classes').className = v === 'classes' ? 'on' : '';
+  document.getElementById('tab-tx').className = v === 'tx' ? 'on' : '';
+  document.getElementById('tab-access').className = v === 'access' ? 'on' : '';
+  document.getElementById('tab-compute').className = v === 'compute' ? 'on' : '';
+  // Live refresh lives only while its own tab is open.
+  if (window._liveTimer) { clearTimeout(window._liveTimer); window._liveTimer = null; }
+  if (v === 'queue') next();
+  else if (v === 'arch') archSearch(window._aq || '');
+  else if (v === 'ask') askView();
+  else if (v === 'compute') compute();
+  else if (v === 'sheets') sheets();
+  else if (v === 'classes') classes();
+  else if (v === 'tx') txList();
+  else if (v === 'access') access();
+  else renderGuide(arguments[1]);
+}
+
+// ---- Access: personal invitations (owner only) ----
+async function access(created) {
+  const m = document.getElementById('main');
+  const r = await fetch('/api/invites');
+  if (!r.ok) { m.innerHTML = '<div class="empty">Archive owner only.</div>'; return; }
+  const d = await r.json();
+  const rows = d.invites.map(i => `
+    <tr class="${i.revoked_at ? 'revoked' : ''}">
+      <td><b>${esc(i.name)}</b>${i.role === 'owner' ? ' <span class="badge">owner</span>' : ''}</td>
+      <td>${esc(String(i.created_at || '').slice(0, 16))}</td>
+      <td>${i.last_seen_at ? esc(String(i.last_seen_at).slice(0, 16)) : '—'}</td>
+      <td>${i.revoked_at ? 'revoked ' + esc(String(i.revoked_at).slice(0, 16))
+        : `<button class="back" onclick="revokeInvite(${i.id}, '${esc(i.name).replace(/'/g, "\\'")}')">Revoke access</button>`}</td>
+    </tr>`).join('');
+  m.innerHTML = `
+    <div class="card">
+      <h1>Personal invitations</h1>
+      <div class="sub">Each person gets their own link. It has to be opened once on every device.
+        Decisions are signed with the name from the invitation. Revoked access stops working immediately.</div>
+      ${created ? `<div class="prevnote">Link for <b>${esc(created.name)}</b> — copy it now,
+        it cannot be shown again:<br><input id="inv-link" readonly value="${esc(created.link)}"
+        onclick="this.select()" style="width:100%;font:inherit;padding:8px;margin-top:6px">
+        <div class="row"><button class="primary" onclick="copyInvite()">Copy</button></div></div>` : ''}
+      <div class="fields">
+        <div><label for="inv-name">Name (decisions will be signed with it)</label>
+          <input id="inv-name" style="width:100%;font:inherit;padding:11px 10px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--ink)"></div>
+        <div><label for="inv-role">Role</label>
+          <select id="inv-role"><option value="reviewer">reviewer</option>
+            <option value="owner">owner (sees “Access”)</option></select></div>
+      </div>
+      <div class="row"><button class="primary" onclick="createInvite()">Create link</button></div>
+    </div>
+    <div class="card" style="overflow-x:auto">
+      <table class="inv"><thead><tr><th>Who</th><th>Created</th><th>Last visit</th><th></th></tr></thead>
+      <tbody>${rows}</tbody></table>
+    </div>`;
+}
+
+async function createInvite() {
+  const name = document.getElementById('inv-name').value.trim();
+  const role = document.getElementById('inv-role').value;
+  if (!name) { alert('Enter a name.'); return; }
+  const r = await fetch('/api/invites', {method: 'POST',
+    headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name, role})});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { alert(d.detail || 'Could not create the link.'); return; }
+  access({name, link: location.origin + '/?t=' + d.token});
+}
+
+async function revokeInvite(id, name) {
+  if (!confirm(`Revoke access for “${name}”? The link stops working immediately.`)) return;
+  const r = await fetch('/api/invites/' + id + '/revoke', {method: 'POST'});
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { alert(d.detail || 'Failed.'); return; }
+  access();
+}
+
+function copyInvite() {
+  const el = document.getElementById('inv-link');
+  el.select();
+  (navigator.clipboard ? navigator.clipboard.writeText(el.value) : Promise.reject())
+    .catch(() => document.execCommand('copy'));
+}
+
+// ---- Compute: job queue, worker state, progress (owner only) ----
+// Refreshed by polling, not SSE: the queue changes every few seconds, and a
+// long-lived connection through the reverse proxy would need looking after
+// separately. We poll only while the tab is open and visible, so a sleeping
+// phone does not keep poking the hub.
+const LIVE_MS = 4000;
+const JOB_STATE = {queued: ['queued', '#8a8a8a'], running: ['running', '#2f6fd0'],
+                   done: ['done', '#2e7d32'], failed: ['failed', '#c62828']};
+
+function ago(s) {
+  if (s === null || s === undefined) return 'unknown';
+  if (s < 90) return s + ' s ago';
+  if (s < 5400) return Math.round(s / 60) + ' min ago';
+  return Math.round(s / 3600) + ' h ago';
+}
+
+async function compute() {
+  const m = document.getElementById('main');
+  let d;
+  try {
+    const r = await fetch('/api/compute', {cache: 'no-store'});
+    if (!r.ok) { m.innerHTML = '<div class="empty">Archive owner only.</div>'; return; }
+    d = await r.json();
+  } catch (e) {
+    // The network dropped — keep what is shown and simply try again.
+    if (view === 'compute') window._liveTimer = setTimeout(compute, LIVE_MS);
+    return;
+  }
+
+  const worker = d.workers.map(w => {
+    // 300 s: an idle worker polls for jobs every minute and pushes progress at
+    // least every 20 s while computing. Longer silence means it is asleep.
+    const dead = w.seen_ago_s === null || w.seen_ago_s > 300;
+    return `<div class="row" style="justify-content:space-between;align-items:center">
+      <div><b>${esc(w.worker)}</b>
+        <div class="sub" style="margin:2px 0 0">last seen ${esc(ago(w.seen_ago_s))}</div></div>
+      <span class="badge" style="background:${dead ? '#c62828' : '#2e7d32'};color:#fff">
+        ${dead ? 'offline' : 'online'}</span></div>`;
+  }).join('') || '<div class="sub">No worker has checked in yet.</div>';
+
+  // Worker memory needed by a job: engines are loaded one after another, so
+  // the peak is the largest of the models (see metrikon/resources.py).
+  function resLine(r) {
+    if (!r) return '';
+    const ms = (r.models || []).filter(m => m.gb != null);
+    let txt;
+    if (!ms.length) txt = r.note ? '' : 'no models';
+    else if (ms.length === 1) txt = `model ${ms[0].gb} GB (${ms[0].name})`;
+    else if (ms.length <= 3) txt = ms.map(m => `${m.name} ${m.gb}`).join(' · ')
+                                   + ` GB → peak ${r.peak_gb} GB`;
+    else txt = `${ms.length} models one after another, largest ${r.peak_gb} GB`;
+    const note = r.note ? (txt ? ' · ' : '') + r.note : '';
+    const heavy = r.peak_gb != null && r.ram_gb && r.peak_gb > r.ram_gb * 0.6;
+    return `<div class="sub" style="margin:2px 0 0;${heavy ? 'color:#d08a3a' : ''}"
+      title="How much of the worker's memory (${r.ram_gb || '?'} GB shared) the weights take">
+      Worker: ${esc(txt + note)}</div>`;
+  }
+
+  const jobs = d.jobs.map(j => {
+    const [label, color] = JOB_STATE[j.state] || [j.state, '#8a8a8a'];
+    const line = j.state === 'running' ? (j.progress || 'just picked up')
+               : (j.state === 'failed' ? (j.log_tail || '').trim().split('\n').pop() : '');
+    return `<tr>
+      <td>#${j.id}</td>
+      <td><b>${esc(j.kind)}</b>${j.priority ? `<span class="badge"
+            style="margin-left:6px" title="high priority: runs before the rest"
+            >↑${j.priority}</span>` : ''}${j.note ? `<div class="sub"
+            style="margin:2px 0 0">${esc(j.note)}</div>` : ''}${resLine(j.resources)}</td>
+      <td><span class="badge" style="background:${color};color:#fff">${esc(label)}</span></td>
+      <td>${esc(String(j.started_at || j.created_at || '').slice(5, 16))}
+        ${j.finished_at ? '→ ' + esc(String(j.finished_at).slice(11, 16)) : ''}</td>
+      <td style="max-width:32em">${line ? `<code class="sub" style="white-space:pre-wrap;word-break:break-word">${esc(line)}</code>` : '—'}</td>
+    </tr>`;
+  }).join('');
+
+  const human = d.queue.map(q => `<b>${esc(q.kind)}</b> ${q.n}`).join(' · ')
+                || 'all cards reviewed';
+
+  m.innerHTML = `
+    <div class="card">
+      <div class="topline">
+        <h1>Compute on workers</h1>
+        <span style="display:flex;gap:6px">
+          ${(d.jobs || []).some(j => j.state === 'running') ? `<button class="back"
+            onclick="abortRunning()" title="Stop what is being computed right now"
+            >■ Stop current</button>` : ''}
+          <button class="back" onclick="togglePause(${d.paused ? 'false' : 'true'})"
+            title="Pause stops handing out NEW jobs; whatever is already running finishes"
+            >${d.paused ? '▶ Resume' : '⏸ Pause'}</button>
+        </span>
+      </div>
+      ${d.paused ? `<div class="prevnote">The queue is paused: workers finish what they took
+        and take nothing new. Work already done is not lost.</div>` : ''}
+      <div class="sub">The hub queues jobs and workers pick them up on their own. Refreshes every four seconds.
+        Hub time: ${esc(d.now)}</div>
+      ${worker}
+    </div>
+    <div class="card">
+      <h1>Human queue</h1>
+      <div class="sub">Open cards: ${human}</div>
+    </div>
+    <div class="card" style="overflow-x:auto">
+      <table class="inv"><thead><tr>
+        <th>#</th><th>Job</th><th>State</th><th>Time</th><th>Progress / error</th>
+      </tr></thead><tbody>${jobs}</tbody></table>
+    </div>`;
+
+  if (view === 'compute') window._liveTimer = setTimeout(compute, LIVE_MS);
+}
+
+// The tab was hidden or minimised — stop polling until it comes back.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (window._liveTimer) { clearTimeout(window._liveTimer); window._liveTimer = null; }
+  } else if (view === 'compute' && !window._liveTimer) {
+    compute();
+  }
+});
+
+async function togglePause(on) {
+  // Removing the pause also removes the abort flag: otherwise the next job
+  // would fail at once with "cancelled by the owner".
+  const r = await fetch('/api/compute/pause', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({paused: on, abort: false}),
+  });
+  if (!r.ok) { alert('Could not change the queue state.'); return; }
+  compute();
+}
+
+async function abortRunning() {
+  if (!confirm('Stop the computation that is running now?\n\n'
+             + 'The worker learns about it within twenty seconds. Results computed so far '
+             + 'go back to the hub, and the job itself returns to the queue. The queue will '
+             + 'be paused: remove the pause and the job continues.')) return;
+  const r = await fetch('/api/compute/pause', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({paused: true, abort: true}),
+  });
+  if (!r.ok) { alert('Could not cancel.'); return; }
+  compute();
+}
+
+// ---- Labelled: browse and correct sheet classes outside the queue ----
+const CF_FIELDS = [['script', 'Print / script'], ['hand_script', 'Handwriting'],
+                   ['language', 'Language'], ['production', 'How produced'],
+                   ['doc_type', 'Type']];
+window._cf = window._cf || {origin: 'auto'};
+
+async function classes() {
+  const m = document.getElementById('main');
+  const f = window._cf;
+  const qs = new URLSearchParams();
+  Object.entries(f).forEach(([k, v]) => { if (v) qs.set(k, v); });
+  m.innerHTML = '<div class="empty">Loading…</div>';
+  const r = await fetch('/api/classes?' + qs);
+  if (!r.ok) { m.innerHTML = '<div class="empty">Could not load.</div>'; return; }
+  const d = await r.json();
+  window._clabels = d.labels;
+  const lab = (col, v) => v == null ? (col === 'hand_script' ? 'no handwriting' : '—')
+                                     : ((d.labels[col] || {})[v] || v);
+  const sel = (col, title) => {
+    const cnt = d.counts[col] || {};
+    const opts = Object.entries(d.labels[col]).filter(([v]) => cnt[v])
+      .map(([v, t]) => `<option value="${esc(v)}" ${f[col] === v ? 'selected' : ''}>${esc(t)} · ${cnt[v]}</option>`).join('');
+    return `<label>${esc(title)}<select onchange="setCf('${col}', this.value)">
+      <option value="">all</option>${opts}</select></label>`;
+  };
+  const oc = d.counts.origin || {};
+  const tiles = d.sheets.map(s => `
+    <div class="tile ctile" onclick="openClass('${esc(s.sheet_id)}')">
+      <img src="/api/thumb/${encodeURI(s.image_path)}?w=420" loading="lazy" alt="${esc(s.filename)}">
+      <div class="meta">
+        <b title="${esc(s.filename)}">${esc(s.filename)}</b>
+        <span>${esc(s.folder)}${s.year_hint ? ' · ' + esc(s.year_hint) : ''}
+          · <i class="who-${s.origin === 'human' ? 'h' : 'a'}">${s.origin === 'human' ? 'human' : 'machine'}</i></span>
+        <div class="chips">
+          <span>${esc(lab('script', s.script))}</span>
+          ${s.hand_script && s.hand_script !== s.script ? `<span>✍ ${esc(lab('hand_script', s.hand_script))}</span>` : ''}
+          <span>${esc(lab('language', s.language))}</span>
+          <span>${esc(lab('production', s.production))}</span>
+          <span>${esc(lab('doc_type', s.doc_type))}</span>
+        </div>
+      </div>
+    </div>`).join('');
+  m.innerHTML = `
+    <div class="cfilters">
+      <label>Labelled by<select onchange="setCf('origin', this.value)">
+        <option value="">all</option>
+        <option value="auto" ${f.origin === 'auto' ? 'selected' : ''}>machine · ${oc.auto || 0}</option>
+        <option value="human" ${f.origin === 'human' ? 'selected' : ''}>human · ${oc.human || 0}</option>
+      </select></label>
+      ${CF_FIELDS.map(([c, t]) => sel(c, t)).join('')}
+      <label>Search by name<input type="search" value="${esc(f.q || '')}"
+        placeholder="e.g. 1905" onkeydown="if(event.key==='Enter')setCf('q', this.value)"></label>
+    </div>
+    <div class="sub">Found ${d.total}${d.total > d.sheets.length ? `, showing ${d.sheets.length}` : ''}.
+      Click a sheet to view it and, if needed, correct its labels.
+      ${Object.values(f).some(Boolean) ? '<a class="reset" onclick="window._cf={};classes()">reset filters</a>' : ''}</div>
+    ${d.sheets.length ? `<div class="grid">${tiles}</div>` : '<div class="empty">Nothing found</div>'}`;
+  if (window._cscroll) { window.scrollTo(0, window._cscroll); window._cscroll = 0; }
+}
+
+function setCf(k, v) { window._cf[k] = v; classes(); }
+
+async function openClass(sid) {
+  window._cscroll = window.scrollY;
+  const m = document.getElementById('main');
+  const r = await fetch('/api/class/' + encodeURI(sid));
+  if (!r.ok) { alert('Could not open the sheet.'); return; }
+  const d = await r.json();
+  const p = d.payload;
+  const labels = window._clabels || {};
+  const metrics = Object.entries(p.metrics || {})
+    .map(([k, v]) => `<span>${esc(k)}: <b>${esc(v)}</b></span>`).join('');
+  const fields = p.fields.map(fl => `
+    <div>
+      <label for="ce-${esc(fl.name)}">${esc(fl.label)}<a class="q" title="What the options mean"
+        onclick="event.preventDefault(); go('guide', 'g-${esc(fl.name)}')">?</a></label>
+      <select id="ce-${esc(fl.name)}" data-orig="${esc(fl.value || '')}"
+              onchange="this.classList.toggle('changed', this.value !== this.dataset.orig)">
+        ${fl.choices.map(([v, t]) => `<option value="${esc(v)}" ${v === fl.value ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+      </select>
+    </div>`).join('');
+  const hist = (d.history || []).map(h => {
+    const v = h.verdict && typeof h.verdict === 'object'
+      ? p.fields.map(fl => (labels[fl.name] || {})[h.verdict[fl.name]] || h.verdict[fl.name]).join(' · ')
+      : (h.unsure ? '“don’t know”' : '');
+    return `<li><b>${esc(h.reviewer)}</b> ${esc(String(h.decided_at || '').slice(0, 16))}: ${esc(v)}
+      ${h.note ? `<br><i>${esc(h.note)}</i>` : ''}</li>`;
+  }).join('');
+  m.innerHTML = `
+    <div class="card">
+      <div class="topline">
+        <h1>${esc(p.document || '')}</h1>
+        <button class="back" onclick="classes()">← Back to list</button>
+      </div>
+      <div class="sub">${esc(p.folder || '')} · labelled by ${d.origin === 'human' ? 'a human' : 'the machine'}</div>
+      <div class="metrics">${metrics}</div>
+      ${p.hint ? `<div class="hint">${esc(p.hint)}</div>` : ''}
+      <div class="imgs" style="grid-template-columns:1fr">
+        <figure><img src="/api/thumb/${encodeURI(p.images[0])}?w=1000" alt=""
+          onclick="zoom('/api/image/${encodeURI(p.images[0])}')"></figure>
+      </div>
+      <div class="fields">${fields}</div>
+      <label class="note">Comment (optional)</label>
+      <textarea id="ce-note" placeholder="What do you know about this document?"></textarea>
+      <div class="row">
+        <button class="primary" onclick="saveClass('${esc(sid)}')">Save labels</button>
+        <button onclick="classes()">Cancel</button>
+      </div>
+      ${hist ? `<div class="sub" style="margin-top:14px">Earlier human decisions:</div><ul class="hist">${hist}</ul>` : ''}
+    </div>`;
+  window.scrollTo(0, 0);
+}
+
+async function saveClass(sid) {
+  const verdict = {};
+  CF_FIELDS.forEach(([c]) => { verdict[c] = document.getElementById('ce-' + c).value; });
+  const note = document.getElementById('ce-note').value;
+  for (let i = 0; i < 6; i++) {
+    const r = await fetch('/api/class/' + encodeURI(sid), {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({verdict, note}),
+    });
+    if (r.ok) { classes(); me(); return; }
+    if (r.status !== 503) {
+      const e = await r.json().catch(() => ({}));
+      alert(e.detail || 'Could not save.');
+      return;
+    }
+    await new Promise(res => setTimeout(res, 600 * Math.pow(1.7, i)));
+  }
+  alert('The database is busy — press “Save” again in a minute.');
+}
+
+let sel = [];
+
+function toggleSel(id, ev) {
+  if (ev) { ev.stopPropagation(); ev.preventDefault(); }
+  const i = sel.indexOf(id);
+  if (i >= 0) sel.splice(i, 1); else sel.push(id);
+  paintSel();
+}
+
+function paintSel() {
+  document.querySelectorAll('.tile').forEach(t => {
+    const id = t.dataset.sid;
+    const n = sel.indexOf(id);
+    t.classList.toggle('sel', n >= 0);
+    let p = t.querySelector('.pick');
+    if (n >= 0) {
+      if (!p) { p = document.createElement('div'); p.className = 'pick';
+                t.appendChild(p); }
+      p.textContent = n + 1;
+    } else if (p) p.remove();
+  });
+  const bar = document.getElementById('selbar');
+  if (bar) {
+    bar.hidden = sel.length === 0;
+    const lbl = document.getElementById('sellabel');
+    if (lbl) lbl.textContent = sel.length === 1
+      ? 'Selected 1 — pick at least one more pass of the same sheet'
+      : `Selected ${sel.length}: mark them as one sheet?`;
+  }
+}
+
+async function pairSelected() {
+  if (sel.length < 2) return;
+  const note = prompt('Comment (optional): why is this one sheet?');
+  if (note === null) return;
+  const r = await fetch('/api/pair', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({sheet_ids: sel, note}),
+  });
+  if (!r.ok) {
+    const d = await r.json().catch(() => ({}));
+    alert('Failed: ' + (d.detail || r.status));
+    return;
+  }
+  const d = await r.json();
+  sel = [];
+  await sheets();
+  if (d.state === 'manual-stacked') {
+    alert('Combined without alignment — check it under “By your decision”.');
+  }
+}
+
+
+// Operator guide. Example images are optional: put crops from your own
+// archive into the guide/ folder of the data directory under the file names
+// below; an example whose image is missing just hides its figure. Use only
+// examples whose label you verified against the scan — nobody can learn
+// from an unverified example.
+const G_IMG = f => `/api/thumb/guide/${f}?w=1100`;
+const GUIDE = [
+ {id: 'g-rules', title: 'Hard cases — read this first',
+  lead: 'Classify by what carries the content of the sheet, not by small elements.',
+  items: [
+   {name: 'Seal, stamp, revenue stamp', code: '',
+    text: 'These are not print. Ignore them. If apart from a seal or a stamp everything is handwritten, it is a “manuscript”, and “Print or main script” = the script of the handwriting.',
+    img: 'manuscript_stamp.jpg', cap: 'Contract with a revenue stamp: the stamp is not print; all content is handwritten → manuscript, Latin cursive.'},
+   {name: 'A small printed fragment, the rest handwritten', code: '',
+    text: 'A letterhead, a notarial clause or a few lines to fill in, while the main text is handwritten → “manuscript”. Test: if you can retell the content of the sheet while skipping the printed part, it is a manuscript. The pipeline often labels such sheets as forms — correct it.',
+    img: 'manuscript_small_print.jpg', cap: 'Notarial copy: the printed clause with a seal at the bottom only certifies the copy; the content of the sheet is a handwritten contract → manuscript.'},
+   {name: 'The form structures the whole page', code: 'hybrid',
+    text: 'Columns, lines and fields to fill in all over the sheet → “form filled in by hand”. “Print or main script” = the script of the form, “Handwriting” = the script of the filled-in text.',
+    img: 'latin-print_hybrid.jpg', cap: 'Printed Polish notice form with the name and village of the addressee filled in by hand.'},
+   {name: 'Latin-script names in Kurrent text', code: 'kurrent',
+    text: 'German documents often wrote personal and place names in Latin script and the rest in Kurrent. Decide by the main text: if it is Kurrent, the handwriting is “Kurrent” even though the names look Latin.',
+    img: 'kurrent_latin_names.jpg', cap: 'German extract: the running text is Kurrent; names of people and places are in Latin script. Handwriting = Kurrent.'},
+   {name: 'Cyrillic that looks like Latin', code: 'cyrillic-cursive',
+    text: 'Cyrillic cursive often looks Latin. Look for letters Latin does not have: д ж ш щ ч я ю і ї є, and in old documents ѣ and ъ. Found one — it is Cyrillic cursive.',
+    img: 'cyrillic-cursive.jpg', cap: 'Private letter in Ukrainian, Cyrillic cursive.'},
+   {name: 'Bilingual form', code: 'mixed',
+    text: 'Print in two alphabets or languages side by side (e.g. Ukrainian/German, Polish/German) → “print” = “mixed”, “language” = “several languages”.',
+    img: 'mixed_print.jpg', cap: 'Bilingual form: Cyrillic and Latin-script headings side by side.'},
+   {name: 'German forms of 1941–1945 are usually not Fraktur', code: '',
+    text: 'From 1941 official German documents were printed in Antiqua — an ordinary roman typeface, like a modern one. Fraktur is the broken Gothic typeface; if the letters are ordinary and round, it is “Latin print”.'},
+  ]},
+ {id: 'g-script', title: 'Print or main script',
+  lead: 'For a form: the script of the printed text. For a manuscript without a form: the script of the handwriting.',
+  items: [
+   {name: 'Latin print', code: 'latin-print',
+    text: 'Printed text in Latin letters in an ordinary roman typeface (Antiqua): Polish and German forms, typescript.',
+    img: 'latin-print_hybrid.jpg', cap: 'Printed notice form.'},
+   {name: 'Fraktur', code: 'fraktur',
+    text: 'Printed German Gothic typeface: broken, angular letters, long ſ. Found on 19th-century forms and on the covers of old booklets.',
+    img: 'fraktur.jpg', cap: 'Summons: “Ladung.”, “In der Strafsache gegen” in Fraktur; the typed fill-in is Latin print.'},
+   {name: 'Cyrillic print', code: 'cyrillic-print',
+    text: 'Printed Cyrillic text: Soviet and Ukrainian forms, Cyrillic typescript.',
+    img: 'cyrillic-print.jpg', cap: 'Bilingual obligation form: “ЗОБОВ\'ЯЗАННЯ — ОБЯЗАТЕЛЬСТВО”.'},
+   {name: 'mixed', code: 'mixed',
+    text: 'Print in two alphabets side by side on one sheet.', img: 'mixed_print.jpg', cap: 'Bilingual form.'},
+   {name: 'Latin cursive / Kurrent / Cyrillic cursive', code: 'for manuscripts',
+    text: 'If the sheet is a manuscript without a form, give the same script here as in the “Handwriting” field.'},
+   {name: 'can\'t tell', code: 'unknown', text: 'Impossible to tell even roughly.'},
+  ]},
+ {id: 'g-hand_script', title: 'Handwriting',
+  lead: 'What is written by hand. A signature or a number in the corner can be ignored if nothing else is filled in.',
+  items: [
+   {name: 'Latin cursive', code: 'latin-cursive',
+    text: 'Round loops, letters similar to modern handwriting. Used for Polish and Latin, and for names in German documents.',
+    img: 'latin-cursive.jpg', cap: 'Polish letter in Latin cursive.'},
+   {name: 'Kurrent', code: 'kurrent',
+    text: 'Old German handwriting — angular, “toothed”.',
+    list: ['“e” looks like “n” — two short strokes, so “den”, “der” look like a picket fence;',
+           'often a hook over “u”;', 'a long “ſ” inside words, like an “f” without the crossbar;',
+           '“h” with a long loop below the line; very tall ascenders.'],
+    img: 'kurrent.jpg', cap: 'Court file in German: Kurrent.'},
+   {name: 'Cyrillic cursive', code: 'cyrillic-cursive',
+    text: 'Cyrillic by hand. Look for д ж ш щ ч я ю і ї є, in old texts ѣ, ъ.',
+    img: 'cyrillic-cursive.jpg', cap: 'Private letter in Cyrillic cursive.'},
+   {name: 'no handwriting', code: 'none', text: 'Nothing is written by hand (except perhaps a signature or a number).'},
+   {name: 'can\'t tell', code: 'unknown', text: 'There is handwriting, but its script cannot be determined — faded, tiny, covered by a seal.'},
+  ]},
+ {id: 'g-language', title: 'Language',
+  lead: 'The language of the main text. Names do not determine the language.',
+  items: [
+   {name: 'Polish', code: 'pl', text: 'E.g. “Zawiadomienie”, “Wezwanie”, “Kontrakt kupna”.'},
+   {name: 'German', code: 'de', text: 'E.g. “Ladung”, “Quittung”, “Grundsteuer”.'},
+   {name: 'Ukrainian', code: 'uk', text: 'In Cyrillic: church records, administrative and Soviet-era documents.'},
+   {name: 'Russian', code: 'ru', text: 'In Cyrillic, often together with Ukrainian on Soviet bilingual forms.'},
+   {name: 'Ukrainian in Latin script', code: 'uk-latin', text: 'Ukrainian words written with Polish letters: “Ostanne powidomlennia”. Do not confuse with Polish.'},
+   {name: 'Latin', code: 'la', text: 'Church registers and formulas: “Testimonium baptismi”, “Liber natorum”.'},
+   {name: 'several languages', code: 'mixed', text: 'A bilingual form, or a document whose main text really is in two languages.'},
+   {name: 'don\'t know', code: 'unknown', text: 'Impossible to tell.'},
+  ]},
+ {id: 'g-production', title: 'How it was produced',
+  items: [
+   {name: 'manuscript', code: 'manuscript', text: 'The content is handwritten. Seals, stamps, revenue stamps and small printed fragments do not count.',
+    img: 'manuscript_stamp.jpg', cap: 'Contract: revenue stamp + handwriting → manuscript.'},
+   {name: 'typescript', code: 'typed', text: 'Typed on a typewriter: identical letters with an even pitch, often uneven pressure.',
+    img: 'typed.jpg', cap: 'Resolution typed in Cyrillic.'},
+   {name: 'printed form', code: 'printed-form', text: 'A form with nothing filled in by hand (except perhaps a signature or a number).'},
+   {name: 'form filled in by hand', code: 'hybrid', text: 'Print structures the whole page, and the data is written in by hand.',
+    img: 'latin-print_hybrid.jpg', cap: 'Printed notice form.'},
+   {name: 'don\'t know', code: 'unknown', text: 'Impossible to tell.'},
+  ]},
+ {id: 'g-doc_type', title: 'Document type',
+  lead: 'By content, not by the file name.',
+  items: [
+   {name: 'receipt', code: 'receipt', text: 'Confirmation of a payment: “Kwit”, “Quittung”, “Pokwitowanie”, “Квитанція”.'},
+   {name: 'tax booklet', code: 'tax-book', text: 'A booklet with ruled pages for recording payments: “Książeczka płatnicza”, “Zahlungs-Büchel”.'},
+   {name: 'contract', code: 'contract', text: 'Sale, division or transfer of land.'},
+   {name: 'summons', code: 'summons', text: 'A summons to a court or an office: “Wezwanie”, “Ladung”.'},
+   {name: 'decree / court', code: 'decree / court', text: 'A decision of a court or an office; claims, minutes, rulings.'},
+   {name: 'notice', code: 'notice', text: 'A notice from an office: “Zawiadomienie”, “Uwiadomienie”.'},
+   {name: 'metrical extract / certificate', code: 'metrical-extract / certificate', text: 'Extracts from birth, marriage and death registers; certificates of baptism, vaccination and so on.'},
+   {name: 'letter', code: 'letter', text: 'Private correspondence.'},
+   {name: 'other', code: 'other', text: 'If no type fits, choose “other” and say briefly in the comment what it is.'},
+  ]},
+ {id: 'g-transcribe', title: 'Transcribing lines',
+  lead: 'These lines are the ground truth we compare recognition engines against. Transcribe literally: as written, not as it should be.',
+  items: [
+   {name: 'Do not correct spelling', code: '', text: 'Keep old spelling, scribe’s errors and abbreviations as they are: “годъ”, “fl:”, “N°”, “Nro”. Do not expand abbreviations.'},
+   {name: 'Illegible', code: '[?]', text: 'Replace a word you cannot read with [?]. If you read it but are not sure, put [?] right after the word: “Nowak[?]”.'},
+   {name: 'Capitals and punctuation', code: '', text: 'As on paper. Numbers as digits, fractions as written: “9/6 844”.'},
+   {name: 'Struck-out text and insertions', code: '', text: 'Skip struck-out text. Write an insertion above the line at its place in the text.'},
+   {name: 'Hyphenation', code: '-', text: 'Keep the hyphen at the end of the line: “Now-”.'},
+   {name: 'Long s', code: 'ſ', text: 'In Kurrent and Fraktur the long ſ may be written as an ordinary s — we do not distinguish them when comparing.'},
+   {name: 'Draft', code: '', text: 'The text in the field is the machine’s guess and often wrong. Do not trust it: check every word against the image. Sometimes there is no draft on purpose — this is how we check whether a draft nudges people towards its own mistakes.'},
+   {name: 'What the line is written in', code: '', text: 'Choose for this particular line. On a form, a printed heading and a handwritten name are different lines with different answers.'},
+   {name: 'The box caught the wrong line', code: '', text: 'Transcribe what is in the line image (the lower one). If it shows two lines, transcribe both separated by a space. If there is no text (a seal, a rule, a drawing), choose “no text / not a line” and save the field empty.'},
+  ]},
+];
+
+function renderGuide(anchor) {
+  const m = document.getElementById('main');
+  const toc = GUIDE.map(sct => `<a onclick="document.getElementById('${sct.id}').scrollIntoView({behavior:'smooth'})">${esc(sct.title)}</a>`).join('');
+  const body = GUIDE.map(sct => `
+    <h2 id="${sct.id}">${esc(sct.title)}</h2>
+    ${sct.lead ? `<p class="lead">${esc(sct.lead)}</p>` : ''}
+    ${sct.items.map(it => `
+      <div class="gitem">
+        <div class="gh"><b>${esc(it.name)}</b>${it.code ? `<code>${esc(it.code)}</code>` : ''}</div>
+        <p>${esc(it.text)}</p>
+        ${it.list ? `<ul>${it.list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+        ${it.img ? `<figure><img src="${G_IMG(it.img)}" alt="${esc(it.cap || it.name)}"
+            onerror="this.closest('figure').remove()"
+            onclick="zoom('${G_IMG(it.img).replace('w=1100','w=2000')}')">
+            <figcaption>${esc(it.cap || '')}</figcaption></figure>` : ''}
+      </div>`).join('')}`).join('');
+  m.innerHTML = `<div class="guide"><div class="gtoc">${toc}</div>${body}</div>`;
+  if (!anchor) return;
+  // Scroll only AFTER the images have loaded: examples above the target
+  // section render late and push it down by thousands of pixels. The time
+  // limit keeps a slow image from blocking the jump.
+  const imgs = [...m.querySelectorAll('.gitem img')];
+  const loaded = Promise.all(imgs.map(i => i.complete ? null :
+    new Promise(r => { i.addEventListener('load', r, {once: true});
+                       i.addEventListener('error', r, {once: true}); })));
+  const timeout = new Promise(r => setTimeout(r, 2500));
+  Promise.race([loaded, timeout]).then(() => {
+    const el = document.getElementById(anchor);
+    if (el) el.scrollIntoView({block: 'start'});
+  });
+}
+
+async function sheets(state) {
+  state = state || window._sstate || 'stitched';
+  window._sstate = state;
+  const m = document.getElementById('main');
+  m.innerHTML = '<div class="empty">Loading…</div>';
+  const r = await fetch('/api/sheets?state=' + encodeURIComponent(state) +
+                        '&limit=500');
+  const d = await r.json();
+  const c = d.counts || {};
+  const btn = (k, label) => `<button onclick="sheets('${k}')"
+      ${state === k ? 'class="primary"' : ''}>${label}
+      ${c[k] !== undefined ? '· ' + c[k] : ''}</button>`;
+  const label = {
+    'confirmed': 'stitched automatically',
+    'manual': 'stitched by your decision',
+    'manual-stacked': 'stacked without alignment — check it',
+    'single': 'single pass',
+    'proposed': 'flagged as broken',
+  };
+  const tiles = d.sheets.map(s => `
+    <div class="tile" id="t-${esc(s.id)}" data-sid="${esc(s.id)}">
+      <img src="/api/thumb/${encodeURI(s.image_path)}?w=420" loading="lazy"
+           alt="${esc(s.filename)}"
+           onclick="zoom('/api/image/${encodeURI(s.image_path)}')">
+      <div class="meta">
+        <b title="${esc(s.filename)}">${esc(s.filename)}</b>
+        <span>${esc(s.folder)} · ${s.n_passes} pass. ·
+          ${esc(label[s.stitch_state] || s.stitch_state)}</span>
+      </div>
+      <div class="act">
+        ${['confirmed', 'manual', 'manual-stacked'].includes(s.stitch_state)
+          ? `<button onclick="flagSheet('${esc(s.id)}')">Stitch is broken</button>`
+          : `<button onclick="toggleSel('${esc(s.id)}', event)">Select</button>`}
+      </div>
+    </div>`).join('');
+  m.innerHTML = `
+    <div class="filters">
+      ${btn('stitched', 'All stitched')}${btn('manual', 'By your decision')}
+      ${btn('auto', 'Automatic')}${btn('single', 'Single')}
+      ${btn('proposed', 'Flagged')}${btn('all', 'All')}
+    </div>
+    ${d.sheets.length ? `<div class="grid">${tiles}</div>`
+      : '<div class="empty">Nothing here</div>'}
+    <div class="selbar" id="selbar" hidden>
+      <span id="sellabel"></span>
+      <button class="primary" onclick="pairSelected()">
+        This is one sheet — stitch</button>
+      <button onclick="sel=[];paintSel()">Clear</button>
+    </div>`;
+  paintSel();
+}
+
+async function flagSheet(id) {
+  const note = prompt('What is wrong with the stitch? (optional)');
+  if (note === null) return;
+  await fetch('/api/sheet/' + encodeURI(id) + '/flag', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({note}),
+  });
+  const el = document.getElementById('t-' + id);
+  if (el) el.style.opacity = '.4';
+  me();
+}
+
+const esc = s => String(s).replace(/[&<>"]/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function me() {
+  const r = await fetch('/api/me');
+  if (!r.ok) {
+    document.getElementById('who').textContent = 'no access';
+    document.getElementById('main').innerHTML =
+      '<div class="empty">You need your personal link — ask the archive ' +
+      'owner for it.</div>';
+    return null;
+  }
+  const d = await r.json();
+  window._mode = d.mode;
+  document.getElementById('tab-access').hidden = d.role !== 'owner';
+  document.getElementById('tab-compute').hidden = d.role !== 'owner';
+  // The chat only for individually identified people, not in the open network mode.
+  document.getElementById('tab-ask').hidden = !d.can_ask;
+  window._canAsk = !!d.can_ask;
+  document.getElementById('who').textContent =
+    `${String(d.email).split('@')[0]} · ${d.done}/${d.total}`
+    + (d.locked ? ` · ${d.locked} in progress` : '');
+  document.getElementById('bar').style.width =
+    d.total ? (100 * d.done / d.total) + '%' : '0';
+  // The start-up code waits for this data: without the return it saw
+  // undefined, stopped at `if (!d) return` and never called next() — the page
+  // hung on “Loading…” and the queue appeared only after clicking a tab.
+  return d;
+}
+
+const UI_VERSION = '__UI_VERSION__';
+async function uiOutdated() {
+  try {
+    const v = await (await fetch('/api/version', {cache: 'no-store'})).json();
+    return UI_VERSION.indexOf('__') !== 0 && v.ui !== UI_VERSION;
+  } catch (e) { return false; }
+}
+
+async function next(retry) {
+  retry = retry || 0;
+  // The UI was updated — reload, otherwise new cards are rendered by old code.
+  if (!retry && await uiOutdated()) { location.reload(); return; }
+  const r = await fetch('/api/next');
+  if (r.status === 503) {
+    // A background stage holds the database. Say so honestly and retry ourselves.
+    document.getElementById('main').innerHTML =
+      '<div class="empty">The database is busy with background processing. Retrying…</div>';
+    if (retry < 8) return setTimeout(() => next(retry + 1), 1500 + retry * 700);
+    document.getElementById('main').innerHTML =
+      '<div class="empty">The database is still busy. Reload the page in a minute.</div>';
+    return;
+  }
+  const d = await r.json();
+  task = d.task;
+  render(d);
+  me();
+}
+
+function render(d) {
+  const m = document.getElementById('main');
+  if (!task) {
+    // "Empty" and "the rest is taken" are different things.
+    const busy = (d || {}).busy || 0;
+    if (busy > 0) {
+      const t = (d || {}).soonest;
+      const when = t ? new Date(t + 'Z').toLocaleTimeString([],
+        {hour: '2-digit', minute: '2-digit'}) : null;
+      m.innerHTML = '<div class="empty"><p style="font-size:34px">⏳</p>' +
+        `<p>No free cards: ${busy} in progress` +
+        (when ? `, the next one frees up at ${when}` : '') + '.</p>' +
+        '<p><button class="primary" onclick="releaseMine()" ' +
+        'style="margin-top:10px">Release mine and refresh</button></p>' +
+        '<p><button class="back" onclick="back()">← Previous card</button></p></div>';
+      return;
+    }
+    const skipped = (d || {}).mine_skipped || 0;
+    m.innerHTML = '<div class="empty"><p style="font-size:34px">✓</p>' +
+      '<p>No free cards for you. Thank you!</p>' +
+      (skipped ? `<p style="font-size:13px">You set ${skipped} aside as ` +
+                 '“don’t know” — someone else will see them.</p>' : '') +
+      '<p><button class="back" onclick="back()">← Previous card</button></p>' +
+      '</div>';
+    return;
+  }
+  const p = task.payload;
+  // A card this reviewer has already answered: show their answer and fill
+  // it into the fields, so that only what was wrong needs correcting.
+  const prev = task.previous || null;
+  const pv = prev && prev.verdict;
+  if (p.block) return renderBlock(m, p, prev);
+  if (p.transcribe) return renderTranscribe(m, p, prev);
+  const verdictText = () => {
+    if (!prev) return '';
+    if (prev.unsure) return '“don’t know”';
+    if (p.fields && pv && typeof pv === 'object') {
+      return p.fields.map(fl => {
+        const c = (fl.choices || []).find(([v]) => v === pv[fl.name]);
+        return `${fl.label}: ${c ? c[1] : (pv[fl.name] ?? '—')}`;
+      }).join('; ');
+    }
+    const o = (p.options || []).find(o => o.value === pv);
+    return o ? `“${o.label}”` : String(pv);
+  };
+  const prevBox = prev ? `
+    <div class="prevnote">You already answered this card at
+      ${esc(String(prev.decided_at || '').slice(11, 16))}: <b>${esc(verdictText())}</b>.
+      Correct it and confirm — the new decision replaces the previous one.</div>` : '';
+  const imgs = (p.images || []).map((src, i) => `
+    <figure>
+      <img src="/api/thumb/${encodeURI(src)}?w=620" alt="${esc((p.captions || [])[i] || 'pass ' + (i + 1))}"
+           onclick="zoom('/api/image/${encodeURI(src)}')">
+      <figcaption>${esc((p.captions || [])[i] || 'pass ' + (i + 1))}</figcaption>
+    </figure>`).join('');
+  const metrics = Object.entries(p.metrics || {})
+    .map(([k, v]) => `<span>${esc(k)}: <b>${esc(v)}</b></span>`).join('');
+  const mc = p.match_counts || {};
+  const viz = p.match_viz ? `
+    <div class="viz">
+      <div class="vizhead">Pass 1 (left) ↔ pass 2 (right) — the same two scans
+        side by side, with lines between the matches.</div>
+      <img src="/api/thumb/${encodeURI(p.match_viz)}?w=1000"
+           alt="feature matches"
+           onclick="zoom('/api/image/${encodeURI(p.match_viz)}')">
+      <div class="legend">
+        <span><i class="sw" style="background:#3c963c"></i>
+          <b>${mc.inliers ?? '?'}</b> agree on a common geometry</span>
+        <span><i class="sw" style="background:#e18c8c"></i>
+          <b>${mc.rejected ?? '?'}</b> rejected</span>
+        <span>lots of red on a manuscript = the form matched, not the content</span>
+      </div>
+    </div>` : '';
+  const fields = (p.fields || []).map(fl => `
+    <div>
+      <label for="f-${esc(fl.name)}">${esc(fl.label)}<a class="q"
+        title="What the options mean" onclick="event.preventDefault();
+        go('guide', 'g-${esc(fl.name)}')">?</a></label>
+      <select id="f-${esc(fl.name)}" data-orig="${esc(fl.value || '')}"
+              onchange="this.classList.toggle('changed',
+                        this.value !== this.dataset.orig)">
+        ${(fl.choices || []).map(([v, t]) => `
+          <option value="${esc(v)}" ${v === fieldValue(fl, pv) ? 'selected' : ''}
+            >${esc(t)}</option>`).join('')}
+      </select>
+    </div>`).join('');
+  const submit = p.fields ? `
+    <div class="row">
+      <button class="primary" onclick="submitFields()">
+        ${esc(p.submit || 'Confirm')}</button>
+    </div>` : '';
+  const opts = (p.options || []).map((o, i) => `
+    <button class="primary ${prev && !prev.unsure && pv === o.value ? 'chosen' : ''}"
+            onclick="decide('${o.value}')">
+      <span class="kbd">${i + 1}</span> &nbsp; ${esc(o.label)}
+      ${prev && !prev.unsure && pv === o.value ? ' &nbsp;✓ your answer' : ''}
+    </button>`).join('');
+
+  m.innerHTML = `
+    <div class="card">
+      <div class="topline">
+        <h1>${esc(p.question || '')}</h1>
+        <button class="back" onclick="back()"
+          title="Go back to the card you answered before this one">← Previous</button>
+      </div>
+      <div class="sub">${esc(p.folder || '')} / ${esc(p.document || '')}</div>
+      ${prevBox}
+      <div class="metrics">${metrics}</div>
+      ${p.hint ? `<div class="hint">${esc(p.hint)}</div>` : ''}
+      ${viz}
+      ${p.match_viz && (p.images || []).length > 1 ? `
+        <button class="toggle" onclick="togglePlain(this)">
+          <span id="plain-caret">${plainOpen() ? '▾' : '▸'}</span>
+          the same two scans separately, without lines
+        </button>
+        <div class="imgs" id="plain" ${plainOpen() ? '' : 'hidden'}>${imgs}</div>`
+      : `<div class="imgs">${imgs}</div>`}
+      ${fields ? `<div class="fields">${fields}</div>${submit}` : ''}
+      <div class="opts">${opts}</div>
+      <label class="note">What do you know about this beyond the document?
+        Names, family ties, places — anything you remember.</label>
+      <textarea id="note" placeholder="Optional">${esc((prev && prev.note) || '')}</textarea>
+      <div class="row">
+        <button onclick="decide(null, true)">Don’t know — next</button>
+      </div>
+    </div>`;
+}
+
+
+// ---- Block card: a dozen lines of a page at once ----
+//
+// Line by line was too slow: every card needed reading into its context
+// again, and the correction itself took seconds. Here one context serves the
+// whole block, and only what the machine read wrongly gets corrected.
+function renderBlock(m, p, prev) {
+  // Two columns: on the left ONE field with all lines as “1. text”, on the
+  // right the number and the script of each line. Typing one continuous text
+  // turned out faster than jumping between a dozen separate fields. The
+  // numbers are the same as those drawn on the context picture above.
+  const pv = prev && !prev.unsure && prev.verdict && typeof prev.verdict === 'object'
+    ? prev.verdict : null;
+  const was = {};
+  ((pv && pv.lines) || []).forEach(l => { was[l.line_id] = l; });
+  const kinds = p.line_kinds || [];
+  const lines = p.lines || [];
+  const text = lines.map((ln, i) => {
+    const prevLn = was[ln.line_id];
+    return `${i + 1}. ${prevLn ? (prevLn.text || '') : (ln.draft || '')}`;
+  }).join('\n');
+  const side = lines.map((ln, i) => {
+    const prevLn = was[ln.line_id];
+    const kind = prevLn ? (prevLn.line_kind || ln.line_kind) : ln.line_kind;
+    return `
+      <div class="blkside" data-line="${esc(ln.line_id)}">
+        <a class="blkn" title="Show line ${i + 1}"
+           onclick="zoom('/api/image/${encodeURI(ln.crop)}')">${i + 1}</a>
+        ${p.norm ? `<span class="why" style="font-size:12px;color:#8a5a00">${esc(ln.why || '')}</span>` :
+        `<select class="blkkind">${kinds.map(([v, t]) =>
+          `<option value="${esc(v)}" ${v === kind ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+        </select>`}
+      </div>`;
+  }).join('');
+  const chars = Object.entries(TX_CHARS).map(([g, cs]) =>
+    `<div class="chars"><span>${esc(g)}</span>${cs.map(ch =>
+      `<button type="button" onclick="blkInsert('${ch.replace(/'/g, "\\'")}')">${esc(ch)}</button>`).join('')}</div>`).join('');
+  m.innerHTML = `
+    <div class="card">
+      <div class="topline">
+        <h1>${esc(p.question || '')}<a class="q" title="How to transcribe"
+          onclick="go('guide', 'g-transcribe')">?</a></h1>
+        <button class="back" onclick="back()">← Previous</button>
+      </div>
+      <div class="sub">${esc(p.folder || '')} / ${esc(p.document || '')}</div>
+      ${prev ? `<div class="prevnote">You already answered this card at
+        ${esc(String(prev.decided_at || '').slice(11, 16))}.
+        Correct it and save — the new decision replaces the previous one.</div>` : ''}
+      ${p.page ? `<div class="viz"><div class="vizhead">The whole page (click to enlarge)</div>
+        <img src="/api/thumb/${encodeURI(p.page)}?w=1100" alt="whole page"
+        onclick="zoom('/api/image/${encodeURI(p.page)}')"></div>` : ''}
+      <div class="viz"><img src="/api/thumb/${encodeURI(p.context)}?w=1100" alt="page region"
+        onclick="zoom('/api/image/${encodeURI(p.context)}')"></div>
+      <div class="hint">${p.norm ? esc(p.hint || '') : `Each line with its number, as in the picture: “1. text”. A line
+        without a number is appended to the previous one. A number without text means the line is skipped.
+        Click a number on the right to see the line itself.`}</div>
+      ${p.norm ? `<div class="orig" style="white-space:pre-wrap;font-family:monospace;font-size:13px;
+        background:#f6f3ea;padding:8px;border-radius:6px;margin:6px 0"><b>As read (original):</b>
+${lines.map((ln, i) => `${i + 1}. ${esc(ln.orig || '')}`).join('\n')}</div>` : ''}
+      ${chars}
+      <div class="blk2">
+        <textarea id="blktext" class="tx" spellcheck="false" autocapitalize="off"
+          autocomplete="off" rows="${lines.length + 2}">${esc(text)}</textarea>
+        <div class="blkcol">${side}</div>
+      </div>
+      <label class="note">Comment on the whole block (optional)</label>
+      <textarea id="note" placeholder="Optional">${esc((prev && prev.note) || '')}</textarea>
+      <div class="row">
+        <button class="primary" onclick="saveBlock()">Save ${lines.length} lines</button>
+        <button onclick="decide(null, true)">Can’t read — next</button>
+      </div>
+    </div>`;
+  const ta = document.getElementById('blktext');
+  const fit = () => { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; };
+  ta.addEventListener('input', fit);
+  fit();
+}
+
+function blkInsert(ch) {
+  const ta = document.getElementById('blktext');
+  if (!ta) return;
+  const s = ta.selectionStart ?? ta.value.length, e = ta.selectionEnd ?? s;
+  ta.value = ta.value.slice(0, s) + ch + ta.value.slice(e);
+  ta.focus();
+  ta.selectionStart = ta.selectionEnd = s + ch.length;
+}
+
+// Field text → {number: text}. Separate from saveBlock so that parsing errors
+// (a repeated number, a number outside the block) are shown to the person
+// instead of being silently swallowed.
+function parseBlockText(raw, n) {
+  const out = {}, errors = [];
+  let cur = null;
+  raw.split('\n').forEach(line => {
+    const mm = line.match(/^\s*(\d+)\s*[.)]\s?(.*)$/);
+    if (mm) {
+      const k = parseInt(mm[1], 10);
+      if (k < 1 || k > n) { errors.push(`number ${k} — the block has only ${n} lines`); cur = null; return; }
+      if (k in out) errors.push(`number ${k} appears twice`);
+      out[k] = mm[2];
+      cur = k;
+    } else if (line.trim()) {
+      if (cur === null) { errors.push(`text without a number at the start: “${line.trim().slice(0, 30)}”`); return; }
+      out[cur] = (out[cur] + ' ' + line).trim();
+    }
+  });
+  return {out, errors};
+}
+
+function saveBlock() {
+  const sides = [...document.querySelectorAll('.blkside')];
+  const {out, errors} = parseBlockText(document.getElementById('blktext').value, sides.length);
+  if (errors.length) {
+    alert('Check the numbering:\n• ' + errors.join('\n• '));
+    return;
+  }
+  const lines = [];
+  let empty = 0;
+  sides.forEach((row, i) => {
+    const text = (out[i + 1] || '').replace(/\s+/g, ' ').trim();
+    const sel = row.querySelector('.blkkind');
+    const kind = sel ? sel.value : 'norm';
+    if (!text && kind !== 'none') { empty++; return; }
+    lines.push({line_id: row.dataset.line, text, line_kind: kind});
+  });
+  if (!lines.length) {
+    alert('All lines are empty — nothing to save.');
+    return;
+  }
+  if (empty && !confirm(`${empty} lines are empty and will be skipped. Save the rest?`)) return;
+  decide({lines});
+}
+
+// ---- Line transcription (ground truth for comparing engines) ----
+const TX_CHARS = {
+  'Latin': ['ą', 'ć', 'ę', 'ł', 'ń', 'ó', 'ś', 'ź', 'ż', 'ä', 'ö', 'ü', 'ß', 'ſ'],
+  'Cyrillic': ['і', 'ї', 'є', 'ґ', 'ъ', 'ѣ', 'ы', 'э', '’'],
+  'signs': ['[?]', '№', '—', '„', '“'],
+};
+
+function renderTranscribe(m, p, prev) {
+  const pv = prev && !prev.unsure && prev.verdict && typeof prev.verdict === 'object' ? prev.verdict : null;
+  const text = pv ? (pv.text || '') : (p.draft || '');
+  const kind = pv ? (pv.line_kind || p.line_kind) : p.line_kind;
+  const chars = Object.entries(TX_CHARS).map(([g, cs]) =>
+    `<div class="chars"><span>${esc(g)}</span>${cs.map(ch =>
+      `<button type="button" onclick="txInsert('${ch.replace(/'/g, "\\'")}')">${esc(ch)}</button>`).join('')}</div>`).join('');
+  m.innerHTML = `
+    <div class="card">
+      <div class="topline">
+        <h1>${esc(p.question)}<a class="q" title="How to transcribe"
+          onclick="go('guide', 'g-transcribe')">?</a></h1>
+        <button class="back" onclick="back()">← Previous</button>
+      </div>
+      <div class="sub">${esc(p.folder || '')} / ${esc(p.document || '')}</div>
+      ${prev ? `<div class="prevnote">You already answered this card at
+        ${esc(String(prev.decided_at || '').slice(11, 16))}${prev.unsure ? ': “can’t read”' : ''}.
+        Correct it and save — the new decision replaces the previous one.</div>` : ''}
+      <div class="vizhead">The line in context (box):</div>
+      <div class="viz"><img src="/api/thumb/${encodeURI(p.context)}?w=1100" alt="context"
+        onclick="zoom('/api/image/${encodeURI(p.context)}')"></div>
+      <div class="vizhead">The line:</div>
+      <div class="viz txline"><img src="/api/image/${encodeURI(p.images[0])}" alt="line"
+        onclick="zoom('/api/image/${encodeURI(p.images[0])}')"></div>
+      <div class="hint">${esc(p.hint || '')}</div>
+      <div class="fields" style="grid-template-columns:1fr">
+        <div><label for="tx-kind">What this line is written in</label>
+          <select id="tx-kind">${(p.line_kinds || []).map(([v, t]) =>
+            `<option value="${esc(v)}" ${v === kind ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+          </select></div>
+      </div>
+      <label class="note" for="tx">Line text — literally, as on paper</label>
+      <textarea id="tx" class="tx" spellcheck="false" autocapitalize="off"
+        autocomplete="off">${esc(text)}</textarea>
+      ${chars}
+      <label class="note">Comment (optional)</label>
+      <textarea id="note" placeholder="Optional">${esc((prev && prev.note) || '')}</textarea>
+      <div class="row">
+        <button class="primary" onclick="saveTranscription()">Save</button>
+        <button onclick="decide(null, true)">Can’t read — next</button>
+      </div>
+    </div>`;
+  const ta = document.getElementById('tx');
+  if (ta && window.matchMedia('(min-width: 700px)').matches) ta.focus();
+}
+
+function txInsert(ch) {
+  const ta = document.getElementById('tx');
+  if (!ta) return;
+  const s = ta.selectionStart ?? ta.value.length, e = ta.selectionEnd ?? s;
+  ta.value = ta.value.slice(0, s) + ch + ta.value.slice(e);
+  ta.focus();
+  ta.selectionStart = ta.selectionEnd = s + ch.length;
+}
+
+function saveTranscription() {
+  const text = document.getElementById('tx').value.replace(/\s+/g, ' ').trim();
+  const kind = document.getElementById('tx-kind').value;
+  if (!text && kind !== 'none') {
+    alert('The field is empty. If there is no text in the image, choose “no text / not a line”.');
+    return;
+  }
+  decide({text, line_kind: kind});
+}
+
+async function submitFields() {
+  if (!task) return;
+  const out = {};
+  (task.payload.fields || []).forEach(fl => {
+    const el = document.getElementById('f-' + fl.name);
+    if (el) out[fl.name] = el.value;
+  });
+  decide(out);
+}
+
+// Field value: the reviewer's previous answer if there is one, otherwise
+// the machine's proposal. data-orig stays the machine's, so the "changed"
+// border keeps showing where the human disagreed with the machine.
+function fieldValue(fl, pv) {
+  if (pv && typeof pv === 'object' && pv[fl.name] !== undefined) return pv[fl.name];
+  return fl.value;
+}
+
+// ---- Lines: browse and correct already transcribed lines outside the queue ----
+window._tf = window._tf || {};
+
+async function txList() {
+  const m = document.getElementById('main');
+  const f = window._tf;
+  const qs = new URLSearchParams();
+  Object.entries(f).forEach(([k, v]) => { if (v) qs.set(k, v); });
+  m.innerHTML = '<div class="empty">Loading…</div>';
+  const r = await fetch('/api/transcriptions?' + qs);
+  if (!r.ok) { m.innerHTML = '<div class="empty">Could not load.</div>'; return; }
+  const d = await r.json();
+  window._txkinds = d.line_kinds;
+  const kindLabel = v => ((d.line_kinds || []).find(([vv]) => vv === v) || [null, v || '—'])[1];
+  const kindOpts = (d.line_kinds || []).filter(([v]) => d.counts[v])
+    .map(([v, t]) => `<option value="${esc(v)}" ${f.line_kind === v ? 'selected' : ''}
+      >${esc(t)} · ${d.counts[v]}</option>`).join('');
+  const tiles = d.items.map(it => `
+    <div class="tile ctile" onclick="openTx('${esc(it.line_id)}')">
+      <img src="/api/thumb/${encodeURI(it.image)}?w=420" loading="lazy" alt="">
+      <div class="meta">
+        <b title="${esc(it.document || '')}">${esc(it.document || '')}</b>
+        <span>${esc(it.folder || '')} · ${esc(it.reviewer)}
+          · ${esc(String(it.decided_at || '').slice(0, 16))}</span>
+        <div class="chips"><span>${esc(kindLabel(it.line_kind))}</span>
+          ${it.unsure ? '<span>can’t read</span>' : ''}</div>
+        ${it.text ? `<div class="sub" style="margin:4px 0 0;font-size:12px;overflow:hidden;
+             text-overflow:ellipsis;white-space:nowrap">${esc(it.text)}</div>` : ''}
+      </div>
+    </div>`).join('');
+  m.innerHTML = `
+    <div class="cfilters">
+      <label>Line class<select onchange="setTf('line_kind', this.value)">
+        <option value="">all</option>${kindOpts}</select></label>
+      <label>State<select onchange="setTf('state', this.value)">
+        <option value="" ${!f.state ? 'selected' : ''}>all reviewed</option>
+        <option value="done" ${f.state === 'done' ? 'selected' : ''}>read</option>
+        <option value="skipped" ${f.state === 'skipped' ? 'selected' : ''}>can’t read</option>
+      </select></label>
+      <label>Search by name<input type="search" value="${esc(f.q || '')}"
+        placeholder="e.g. 1908" onkeydown="if(event.key==='Enter')setTf('q', this.value)"></label>
+    </div>
+    <div class="sub">Found ${d.total}${d.total > d.items.length ? `, showing ${d.items.length}` : ''}.
+      Click a line to view it and, if needed, correct its text or class.
+      ${Object.values(f).some(Boolean) ? '<a class="reset" onclick="window._tf={};txList()">reset filters</a>' : ''}</div>
+    ${d.items.length ? `<div class="grid">${tiles}</div>` : '<div class="empty">Nothing found</div>'}`;
+  if (window._txscroll) { window.scrollTo(0, window._txscroll); window._txscroll = 0; }
+}
+
+function setTf(k, v) { window._tf[k] = v; txList(); }
+
+async function openTx(lineId) {
+  window._txscroll = window.scrollY;
+  const m = document.getElementById('main');
+  const r = await fetch('/api/transcription/' + encodeURI(lineId));
+  if (!r.ok) { alert('Could not open the line.'); return; }
+  const d = await r.json();
+  window._txTask = d.task;
+  const p = d.task.payload;
+  const prev = d.task.previous;
+  const pv = prev && !prev.unsure && prev.verdict && typeof prev.verdict === 'object' ? prev.verdict : null;
+  const text = pv ? (pv.text || '') : (p.draft || '');
+  const kind = pv ? (pv.line_kind || p.line_kind) : p.line_kind;
+  const chars = Object.entries(TX_CHARS).map(([g, cs]) =>
+    `<div class="chars"><span>${esc(g)}</span>${cs.map(ch =>
+      `<button type="button" onclick="txInsert('${ch.replace(/'/g, "\\'")}')">${esc(ch)}</button>`).join('')}</div>`).join('');
+  const hist = (d.history || []).map(h => {
+    const v = h.verdict && typeof h.verdict === 'object'
+      ? `“${esc(h.verdict.text || '')}” — ${esc(((window._txkinds || []).find(([vv]) =>
+          vv === h.verdict.line_kind) || [null, h.verdict.line_kind])[1] || '')}`
+      : (h.unsure ? '“can’t read”' : '');
+    return `<li><b>${esc(h.reviewer)}</b> ${esc(String(h.decided_at || '').slice(0, 16))}: ${v}
+      ${h.note ? `<br><i>${esc(h.note)}</i>` : ''}</li>`;
+  }).join('');
+  m.innerHTML = `
+    <div class="card">
+      <div class="topline">
+        <h1>${esc(p.question || '')}</h1>
+        <button class="back" onclick="txList()">← Back to list</button>
+      </div>
+      <div class="sub">${esc(p.folder || '')} / ${esc(p.document || '')}</div>
+      <div class="vizhead">The line in context (box):</div>
+      <div class="viz"><img src="/api/thumb/${encodeURI(p.context)}?w=1100" alt="context"
+        onclick="zoom('/api/image/${encodeURI(p.context)}')"></div>
+      <div class="vizhead">The line:</div>
+      <div class="viz txline"><img src="/api/image/${encodeURI(p.images[0])}" alt="line"
+        onclick="zoom('/api/image/${encodeURI(p.images[0])}')"></div>
+      <div class="fields" style="grid-template-columns:1fr">
+        <div><label for="tx-kind">What this line is written in</label>
+          <select id="tx-kind">${(p.line_kinds || []).map(([v, t]) =>
+            `<option value="${esc(v)}" ${v === kind ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+          </select></div>
+      </div>
+      <label class="note" for="tx">Line text — literally, as on paper</label>
+      <textarea id="tx" class="tx" spellcheck="false" autocapitalize="off"
+        autocomplete="off">${esc(text)}</textarea>
+      ${chars}
+      <label class="note">Comment (optional)</label>
+      <textarea id="note" placeholder="Optional">${esc((prev && prev.note) || '')}</textarea>
+      <div class="row">
+        <button class="primary" onclick="saveTxReview()">Save correction</button>
+        <button onclick="saveTxReview(true)">Can’t read</button>
+        <button onclick="txList()">Cancel</button>
+      </div>
+      ${hist ? `<div class="sub" style="margin-top:14px">Decision history:</div><ul class="hist">${hist}</ul>` : ''}
+    </div>`;
+  window.scrollTo(0, 0);
+}
+
+async function saveTxReview(unsure) {
+  if (!window._txTask) return;
+  const note = document.getElementById('note').value;
+  let verdict = null;
+  if (!unsure) {
+    const text = document.getElementById('tx').value.replace(/\s+/g, ' ').trim();
+    const kind = document.getElementById('tx-kind').value;
+    if (!text && kind !== 'none') {
+      alert('The field is empty. If there is no text in the image, choose “no text / not a line”.');
+      return;
+    }
+    verdict = {text, line_kind: kind};
+  }
+  const body = JSON.stringify({task_id: window._txTask.id, verdict, unsure: !!unsure, note});
+  for (let i = 0; i < 6; i++) {
+    const r = await fetch('/api/decide', {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body,
+    });
+    if (r.ok) { txList(); me(); return; }
+    if (r.status !== 503) {
+      const e = await r.json().catch(() => ({}));
+      alert(e.detail || 'Could not save.');
+      return;
+    }
+    await new Promise(res => setTimeout(res, 600 * Math.pow(1.7, i)));
+  }
+  alert('Could not save — the database is busy. Try again.');
+}
+
+// Step back. If the card on screen is one we already came back to, step one
+// further back instead of showing the same card again.
+async function back() {
+  if (window._sending) return;
+  const before = task && task.previous ? task.previous.decision_id : null;
+  const r = await fetch('/api/back', {
+    method: 'POST', headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify({before}),
+  });
+  if (r.status === 409 || r.status === 503) {
+    const e = await r.json().catch(() => ({}));
+    alert(e.detail || 'Could not go back, try again.');
+    return;
+  }
+  const d = await r.json();
+  if (!d.task) {
+    alert(before ? 'There are no earlier decisions of yours.'
+                 : 'You have not answered any card under this name yet.');
+    return;
+  }
+  task = d.task;
+  render(d);
+  window.scrollTo(0, 0);
+  me();
+}
+
+async function releaseMine() {
+  await fetch('/api/release', {method: 'POST'});
+  next();
+}
+
+async function decide(verdict, unsure) {
+  if (!task || view !== 'queue' || window._sending) return;
+  const note = (document.getElementById('note') || {}).value || '';
+  const body = JSON.stringify({task_id: task.id, verdict,
+                               unsure: !!unsure, note});
+  window._sending = true;
+  // The operator's decision is already made — it must not be lost to a busy
+  // database. Retry, and only then give up, without wiping what was typed.
+  for (let i = 0; i < 6; i++) {
+    try {
+      const r = await fetch('/api/decide', {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body,
+      });
+      if (r.ok) { window._sending = false; return next(); }
+      if (r.status !== 503) break;
+    } catch (e) { /* the network blinked — try again */ }
+    await new Promise(res => setTimeout(res, 600 * Math.pow(1.7, i)));
+  }
+  window._sending = false;
+  alert('Could not save the decision — the database is busy. '
+      + 'Your comment is still here, press again in a minute.');
+}
+
+function plainOpen() {
+  try { return localStorage.getItem('metrikon_plain') === '1'; }
+  catch (e) { return false; }
+}
+function togglePlain(btn) {
+  const el = document.getElementById('plain');
+  if (!el) return;
+  el.hidden = !el.hidden;
+  try { localStorage.setItem('metrikon_plain', el.hidden ? '0' : '1'); }
+  catch (e) {}
+  const c = document.getElementById('plain-caret');
+  if (c) c.textContent = el.hidden ? '▸' : '▾';
+}
+
+
+// ---- Archive: search, document, person (metrikon/search.py) ----
+const ROLE_LABEL = {payer:'payer', owner:'owner', seller:'seller', buyer:'buyer',
+  party:'party', plaintiff:'plaintiff', defendant:'defendant', witness:'witness',
+  neighbour:'neighbour', heir:'heir', deceased:'deceased', guardian:'guardian', ward:'ward',
+  addressee:'addressee', sender:'sender', official:'official', notary:'notary', priest:'priest',
+  child:'child', parent:'parent', spouse:'spouse', godparent:'godparent', other:'other'};
+const hl = s => esc(s || '').replace(/\[\[/g, '<mark>').replace(/\]\]/g, '</mark>');
+const cap = s => (s || '').charAt(0).toUpperCase() + (s || '').slice(1);
+
+async function archSearch(q) {
+  window._aq = q;
+  const m = document.getElementById('main');
+  const box = `<div class="cfilters"><label style="flex:1">Search the archive
+      <input id="aq" type="search" value="${esc(q)}" style="width:100%"
+        placeholder="name, surname, place, word — in any script: Новак = Nowak"
+        onkeydown="if(event.key==='Enter')archSearch(this.value)"></label></div>`;
+  if (!q.trim()) {
+    m.innerHTML = box + `<div class="empty">Search by names, places, house numbers or
+      any words. Cyrillic and Latin script find each other: “Новак” also finds “Nowak”.</div>`;
+    return;
+  }
+  m.innerHTML = box + '<div class="empty">Searching…</div>';
+  const r = await fetch('/api/search?q=' + encodeURIComponent(q));
+  if (!r.ok) { m.innerHTML = box + `<div class="empty">${esc((await r.json()).detail || 'Search error')}</div>`; return; }
+  const d = await r.json();
+  const persons = d.persons.length ? `<h3>Persons</h3><div class="chips">${d.persons.map(p => `
+      <span style="cursor:pointer" onclick="archPerson(${p.id})">${esc(cap(p.given))} ${esc(p.surname || '')}
+      ${p.father_given ? `, child of ${esc(cap(p.father_given))}` : ''}${p.birth_year ? `, b. ${p.birth_year}` : ''}
+      · ${p.n_mentions}</span>`).join('')}</div>` : '';
+  const LAYER = {dipl: 'as written', norm: 'normalised', tr: 'translation'};
+  const docs = d.docs.map(x => `
+    <div class="card" style="cursor:pointer;margin:8px 0" onclick="archDoc('${esc(x.sheet_id)}', '${esc(x.line_id || '')}')">
+      <b>${esc(x.year || '?')} — ${esc(x.filename || x.sheet_id)}</b>
+      <span class="sub">${esc(x.folder || '')} · matches ${x.hits}</span>
+      ${x.snips.map(s => `<div style="font-size:13px;margin-top:4px"><span class="sub">${LAYER[s.layer]}:</span> ${hl(s.text)}</div>`).join('')}
+    </div>`).join('');
+  m.innerHTML = box + persons + `<h3>Documents (${d.docs.length})</h3>` + (docs || '<div class="empty">Nothing found.</div>');
+}
+
+async function archDoc(sheetId, lineId) {
+  const m = document.getElementById('main');
+  m.innerHTML = '<div class="empty">Loading…</div>';
+  const r = await fetch('/api/doc/' + encodeURI(sheetId));
+  if (!r.ok) { m.innerHTML = '<div class="empty">Could not open the document.</div>'; return; }
+  const d = await r.json();
+  const [W, H] = d.size || [1000, 1400];
+  const boxes = d.lines.map(l => `<rect id="bx-${esc(l.id)}" x="${l.box[0]}" y="${l.box[1]}" width="${l.box[2]}"
+      height="${l.box[3]}" fill="transparent" stroke="${l.id === lineId ? '#e34948' : 'transparent'}"
+      stroke-width="${Math.max(3, W / 400)}" style="cursor:pointer" onclick="archLine('${esc(l.id)}')"><title>${esc(l.text)}</title></rect>`).join('');
+  const lines = d.lines.filter(l => l.text).map(l => `
+    <div id="ln-${esc(l.id)}" onclick="archLine('${esc(l.id)}')" style="cursor:pointer;padding:3px 6px;border-radius:4px;
+         ${l.id === lineId ? 'background:#fde8e8' : ''}">
+      <span class="sub">${l.n + 1}.</span> ${esc(l.text)}${l.human ? ' <span class="sub" title="transcribed by a human">✓</span>' : ''}
+      ${l.norm && l.norm !== l.text ? `<div class="sub" style="margin-left:22px">${esc(l.norm)}</div>` : ''}
+    </div>`).join('');
+  const sib = d.sheets.length > 1 ? `<div class="chips">${d.sheets.map((s, i) =>
+      `<span style="cursor:pointer;${s === sheetId ? 'font-weight:bold' : ''}" onclick="archDoc('${esc(s)}')">sheet ${i + 1}</span>`).join('')}</div>` : '';
+  const people = d.persons.length ? `<h3>Persons mentioned</h3><div class="chips">${d.persons.map(p =>
+      `<span style="cursor:pointer" onclick="archPerson(${p.id})">${esc(cap(p.given))} ${esc(p.surname || '')}
+       <span class="sub">${esc(ROLE_LABEL[p.role] || p.role)}</span></span>`).join('')}</div>` : '';
+  m.innerHTML = `
+    <div class="topline"><h1>${esc(d.year || '?')} — ${esc(d.filename)}</h1>
+      <button class="back" onclick="archSearch(window._aq || '')">← Back to search</button></div>
+    <div class="sub">${esc(d.folder || '')} · ${esc(sheetId)}</div>${sib}
+    <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start">
+      <div style="position:relative;flex:1 1 420px;min-width:300px">
+        ${d.image ? `<img src="/api/thumb/${encodeURI(d.image)}?w=1400" style="width:100%;display:block"
+             onclick="zoom('/api/image/${encodeURI(d.image)}')">
+          <svg viewBox="0 0 ${W} ${H}" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none">
+            <g style="pointer-events:all">${boxes}</g></svg>` : '<div class="empty">No scan.</div>'}
+      </div>
+      <div id="arch-lines" style="flex:1 1 380px;max-height:80vh;overflow:auto;font-size:14px">
+        ${people}<h3>Text</h3>${lines || '<div class="empty">The text has not been read yet.</div>'}
+        ${d.translation ? `<h3>Translation</h3><div style="white-space:pre-wrap">${esc(d.translation)}</div>` : ''}
+      </div>
+    </div>`;
+  if (lineId) archLine(lineId);
+}
+
+function archLine(id) {
+  document.querySelectorAll('#arch-lines [id^="ln-"]').forEach(e => e.style.background = '');
+  document.querySelectorAll('rect[id^="bx-"]').forEach(e => e.setAttribute('stroke', 'transparent'));
+  const ln = document.getElementById('ln-' + id), bx = document.getElementById('bx-' + id);
+  if (ln) { ln.style.background = '#fde8e8'; ln.scrollIntoView({block: 'center'}); }
+  if (bx) bx.setAttribute('stroke', '#e34948');
+}
+
+async function archPerson(id) {
+  const m = document.getElementById('main');
+  m.innerHTML = '<div class="empty">Loading…</div>';
+  const r = await fetch('/api/person/' + id);
+  if (!r.ok) { m.innerHTML = '<div class="empty">Could not open the person.</div>'; return; }
+  const d = await r.json(), p = d.person;
+  const ATTR = {birth_date:'born', death_date:'died', marriage_date:'married', baptism_date:'baptised',
+    age:'age', house_no:'house no.', place:'place', occupation:'occupation', status:'status', amount:'amount', date:'date'};
+  const attrs = d.attrs.map(a => `<span>${esc(ATTR[a.kind] || a.kind)}: <b>${esc(a.value)}</b></span>`).join('');
+  const rel = d.relatives.map(x => `<span style="cursor:pointer" onclick="archPerson(${x.id})">
+      ${esc(x.how)}: <b>${esc(cap(x.name))}</b> <span class="sub">${x.n}</span></span>`).join('');
+  const ms = d.mentions.map(x => `
+    <div class="card" style="cursor:pointer;margin:6px 0" onclick="archDoc('${esc(x.sheet_id)}', '${esc(x.line_id || '')}')">
+      <b>${esc(x.year_hint || '?')} — ${esc(x.filename)}</b> <span class="sub">${esc(ROLE_LABEL[x.role] || x.role)}</span>
+      <div style="font-size:13px">“${esc(x.name)}”${x.text ? ` <span class="sub">— ${esc(x.text)}</span>` : ''}</div>
+    </div>`).join('');
+  m.innerHTML = `
+    <div class="topline"><h1>${esc(cap(p.given))} ${esc(p.surname || '')}</h1>
+      <button class="back" onclick="archSearch(window._aq || '')">← Back to search</button></div>
+    <div class="sub">${p.father_given ? `father: ${esc(cap(p.father_given))} · ` : ''}${p.birth_year ? `b. ${p.birth_year} · ` : ''}
+      documents ${esc(p.first_year || '?')}–${esc(p.last_year || '?')} · mentions ${p.n_mentions}</div>
+    ${attrs ? `<div class="metrics">${attrs}</div>` : ''}
+    ${rel ? `<h3>Family</h3><div class="chips">${rel}</div>` : ''}
+    <h3>Mentions in documents</h3>${ms}`;
+}
+
+// ---- Questions to the archive (metrikon/rag.py) ----
+// The model answers only from the sources; [n] in the text links to a source,
+// and the document opens in the “Archive” tab with the line highlighted.
+window._chat = window._chat || [];
+
+function askView() {
+  const m = document.getElementById('main');
+  const hist = window._chat.map((x, i) => askItem(x, i)).reverse().join('');
+  m.innerHTML = `
+    <div class="cfilters"><label style="flex:1">Question to the archive
+      <textarea id="askq" rows="2" style="width:100%;font:inherit"
+        placeholder="For example: who was Jan Nowak, son of Piotr? Who were the godparents of Anna Kowalska? What happened to the house in Example Village?"
+        onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();askSend()}"></textarea></label>
+      <button id="askbtn" onclick="askSend()">Ask</button></div>
+    <div class="sub" style="margin:4px 0 10px">The answer is composed by a model only from the archive's documents
+      and the background knowledge notes; every statement carries a source number. Machine reading of old
+      manuscripts can be wrong — check against the scan.</div>
+    <div id="askout">${hist || ''}</div>`;
+  document.getElementById('askq').focus();
+}
+
+function askItem(x, i) {
+  if (x.pending) return `<div class="card" style="margin:8px 0"><b>${esc(x.q)}</b><div class="empty">Searching the archive and thinking…</div></div>`;
+  if (x.error) return `<div class="card" style="margin:8px 0"><b>${esc(x.q)}</b><div class="empty">${esc(x.error)}</div></div>`;
+  const src = x.sources;
+  const ref = n => {
+    const s = src[n - 1];
+    if (!s) return `[${n}]`;
+    const t = s.type === 'doc' ? `${s.year || '?'} — ${s.filename}` : s.title;
+    return `<a href="javascript:void(0)" title="${esc(t)}" onclick="askOpen(${i}, ${n})"
+      style="text-decoration:none;font-size:12px;vertical-align:super">[${n}]</a>`;
+  };
+  const ans = esc(x.answer).split(/\n\s*\n/).map(p => `<p style="margin:6px 0">${
+    p.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/\[(\d+)\]/g, (_, n) => ref(+n))}</p>`).join('');
+  const order = src.slice().sort((a, b) => (b.cited - a.cited) || (a.n - b.n));
+  const list = order.map(s => {
+    const dim = s.cited ? '' : 'opacity:.55';
+    if (s.type === 'doc') return `
+      <div id="src-${i}-${s.n}" class="card" style="cursor:pointer;margin:6px 0;${dim}"
+           onclick="archDoc('${esc(s.sheet_id)}', '${esc(s.line_id || '')}')">
+        <b>[${s.n}] ${esc(s.year || '?')} — ${esc(s.filename)}</b> <span class="sub">${esc(s.folder || '')}</span>
+        ${s.crop ? `<img src="/api/thumb/${encodeURI(s.crop)}?w=700" loading="lazy" alt=""
+             style="display:block;max-width:100%;margin-top:4px;border:1px solid #ddd" onerror="this.remove()">` : ''}
+      </div>`;
+    if (s.type === 'person') return `
+      <div id="src-${i}-${s.n}" class="card" style="cursor:pointer;margin:6px 0;${dim}" onclick="archPerson(${s.person_id})">
+        <b>[${s.n}] ${esc(cap(s.title))}</b> <span class="sub">person from the tree</span>
+        <div class="sub" style="white-space:pre-wrap">${esc(s.text)}</div></div>`;
+    return `<div id="src-${i}-${s.n}" class="card" style="margin:6px 0;${dim}">
+        <b>[${s.n}] Background knowledge</b><div class="sub" style="white-space:pre-wrap">${esc(s.text)}</div></div>`;
+  }).join('');
+  return `<div class="card" style="margin:10px 0">
+      <b>${esc(x.q)}</b>${ans}
+      <details ${i === window._chat.length - 1 ? 'open' : ''}><summary class="sub" style="cursor:pointer">
+        Sources: ${src.filter(s => s.cited).length} of ${src.length} used</summary>${list}</details></div>`;
+}
+
+function askOpen(i, n) {
+  const s = window._chat[i].sources[n - 1];
+  if (!s) return;
+  if (s.type === 'doc') archDoc(s.sheet_id, s.line_id || '');
+  else if (s.type === 'person') archPerson(s.person_id);
+  else { const e = document.getElementById(`src-${i}-${n}`); if (e) { e.closest('details').open = true; e.scrollIntoView({block: 'center'}); } }
+}
+
+async function askSend() {
+  const box = document.getElementById('askq');
+  const q = (box.value || '').trim();
+  if (!q) return;
+  const item = {q, pending: true};
+  window._chat.push(item);
+  box.value = '';
+  document.getElementById('askbtn').disabled = true;
+  askView();
+  try {
+    const r = await fetch('/api/ask', {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                       body: JSON.stringify({q})});
+    const d = await r.json();
+    if (!r.ok) item.error = r.status === 404 ? 'The chat is not available on this server.'
+      : r.status === 403 ? 'The chat is only available via a personal link.' : (d.detail || 'Error');
+    else Object.assign(item, d);
+  } catch (e) { item.error = 'No connection to the server.'; }
+  item.pending = false;
+  if (view === 'ask') askView();
+}
+
+function zoom(src) {
+  const box = document.getElementById('lightbox');
+  document.getElementById('lbimg').src = src;
+  box.classList.add('on');
+  box.classList.remove('zoomed');
+  box.scrollTop = 0; box.scrollLeft = 0;
+  document.getElementById('lbclose').classList.add('on');
+  document.getElementById('lbhint').classList.add('on');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeZoom() {
+  const box = document.getElementById('lightbox');
+  box.classList.remove('on', 'zoomed');
+  document.getElementById('lbclose').classList.remove('on');
+  document.getElementById('lbhint').classList.remove('on');
+  document.body.style.overflow = '';
+}
+
+// A tap on the image toggles natural size; a tap on the backdrop closes.
+document.getElementById('lbimg').onclick = e => {
+  e.stopPropagation();
+  const box = document.getElementById('lightbox');
+  const was = box.classList.toggle('zoomed');
+  document.getElementById('lbhint').textContent = was
+    ? 'natural size · tap again to fit'
+    : 'tap the image to enlarge · ✕ to close';
+  if (was) {
+    // Centre on the middle, not the corner.
+    box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2;
+  }
+};
+document.getElementById('lightbox').onclick = closeZoom;
+document.getElementById('lbclose').onclick = closeZoom;
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { closeZoom(); return; }
+  if (view !== 'queue' || !task || e.target.tagName === 'TEXTAREA') return;
+  const opts = task.payload.options || [];
+  if (task.payload.fields || task.payload.transcribe) return;
+  const n = parseInt(e.key, 10);
+  if (n >= 1 && n <= opts.length) decide(opts[n - 1].value);
+  if (e.key === '0' || e.key === 's') decide(null, true);
+});
+
+// First ask the server who we are: with a personal invitation or an
+// authenticating proxy the name is already known, and asking for it would let
+// the person sign with something other than their identity. Only the
+// local-network mode signs decisions with a self-chosen name, so ask for it
+// on the first visit if it is not stored yet (without a token the server
+// never answers 401 there, so this is the only place to ask).
+(async () => {
+  const d = await me();
+  if (!d) return;
+  if (d.mode === 'lan' && !reviewerName()) askName();
+  // Deep link (e.g. from a media note in Gramps Web): #doc=<sheet>&line=<line>
+  // opens the document in the “Archive” tab with the line highlighted.
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('doc')) { go('arch'); archDoc(h.get('doc'), h.get('line') || ''); return; }
+  next();
+})();
+</script>
+</body>
+</html>

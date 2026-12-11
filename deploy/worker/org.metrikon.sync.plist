@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Two-way sync of human decisions between the local mirror and the hub,
+     every minute.
+     Template: @ROOT@, @PYTHON@ and @HOME@ are filled in by
+     sh deploy/worker/install-agents.sh, which installs all agents. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>org.metrikon.sync</string>
+  <key>WorkingDirectory</key><string>@ROOT@</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@PYTHON@</string><string>-u</string>
+    <string>-m</string><string>metrikon.cli</string>
+    <string>sync</string>
+    <string>--loop</string>
+    <string>--interval</string>
+    <string>60</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>StandardOutPath</key><string>@HOME@/Library/Logs/org.metrikon.sync.log</string>
+  <key>StandardErrorPath</key><string>@HOME@/Library/Logs/org.metrikon.sync.log</string>
+</dict>
+</plist>

@@ -1,0 +1,147 @@
+# HTR routing table: which engine reads which line.
+#
+# Copy to config/router.toml (or wherever [paths] router in metrikon.toml
+# points) and edit. This is a DECISION, not a computation result: it is meant
+# to be edited by hand after looking at `metrikon bench` (data/htr/bench.json).
+#
+# The defaults below use only freely downloadable base models and Tesseract,
+# so the table works out of the box once the models are present:
+#
+#   metrikon models --download                  # bases from the manifest + Kraken
+#   metrikon models --download --repo trocr-kurrent   # or only what one engine needs
+#
+# How to read the measurements you will put here:
+#   * Use the "clean" CER from bench — errors on ground-truth lines that no
+#     draft engine has seen. An engine that drafted a card measures, on its
+#     own lines, how much the reviewer agreed with the machine, not how well
+#     it reads. The clean set is the only yardstick shared by all candidates.
+#   * Look at WER too. For genealogy whole words matter (surnames, dates,
+#     places); an engine can gain little in CER and a lot in verbatim words.
+#
+# Only `engine` and `lang` (and the [fallback] keys) are read by the code.
+# Any other key is documentation for the next person to edit this file; a
+# useful habit is to keep the replaced engine and the numbers next to the new
+# one, e.g. `clean_cer = …`, `previous_engine = …`, `previous_clean_cer = …`.
+#
+# Engines: tesseract, kraken-*, trocr-*, churro, ollama-vlm (local VLM via
+# ollama, [vlm] in metrikon.toml), cloud (remote model, [cloud] in
+# metrikon.toml), and every LoRA adapter — trained locally (models/ft/<name>,
+# see docs/TRAINING.md), registered in [htr.adapters], or one of the public
+# adapters shown as commented alternatives below. `metrikon models` lists them
+# with what is present.
+
+version = 1
+
+# ── Line class, when it is known ──────────────────────────────────────────
+# Classes come from the reviewers' answers on transcription cards; for other
+# lines the class of the SHEET is used (routed_by = "sheet"), which is an
+# approximation, not a measurement. 'mixed' (print and hand in one line) is
+# deliberately not routed: no narrow engine reads both halves, so such lines
+# follow their sheet.
+
+[by_kind.latin-cursive]
+# TrOCR fine-tuned on Polish metrical books of the 19th century. In our bench
+# a 3B VLM (churro) scored about the same on this class, but a VLM fails
+# differently: where it cannot read, it writes fluent plausible text that is
+# not on the page. Here the price of invention is highest — handwriting
+# carries the surnames, dates and amounts — and an invented name slips into
+# facts and the tree as if it were real, while TrOCR's garbage is visible at a
+# glance. For the bulk of the archive take the predictable engine.
+engine = "trocr-pl-metrical"
+# Optional public LoRA adapter on this base (fine-tuned on 19th–20th-century
+# parish registers from Galicia; Apache-2.0). Fetch it first with
+#   metrikon models --download --repo trocr-pl-galicia
+# engine = "trocr-pl-galicia"
+# Your own adapter, trained on your ground truth (docs/TRAINING.md) — the
+# biggest single improvement available for this class:
+# engine = "trocr-pl-ft"
+
+[by_kind.kurrent]
+# TrOCR trained on 19th-century German Kurrent (University of Bern). Open
+# Kurrent models are scarce; this was the best of the candidates we measured,
+# ahead of Kraken models and a general VLM.
+engine = "trocr-kurrent"
+# Optional public adapter on this base (MIT):
+#   metrikon models --download --repo trocr-kurrent-galicia
+# engine = "trocr-kurrent-galicia"
+# engine = "trocr-kurrent-ft"          # your own adapter
+
+[by_kind.cyrillic-cursive]
+# TrOCR fine-tuned on Ukrainian manuscripts (RUKOPYS corpus). Best on this
+# class in our bench, ahead of models trained on Russian handwriting.
+engine = "trocr-ukr-rukopys"
+# Optional public adapter on this base (Apache-2.0):
+#   metrikon models --download --repo trocr-ukr-galicia
+# engine = "trocr-ukr-galicia"
+# engine = "trocr-ukr-ft"              # your own adapter
+
+[by_kind.latin-print]
+# Tesseract with the sheet's language ("by-lang" resolves through
+# [fallback] lang_map). A VLM measured better on clean printed lines, but it
+# is bimodal: verbatim on some lines, inventing coherent text on others, and
+# now and then answering like a chat assistant. For an archive an invented
+# paragraph is worse than visible garbage, so the full run takes the
+# predictable engine.
+engine = "tesseract"
+lang = "by-lang"
+# engine = "churro"                    # stronger on clean print, but may invent
+
+[by_kind.fraktur]
+# German Fraktur print. `frk` is the legacy Fraktur model (packages:
+# tesseract-ocr-frk on Debian/Ubuntu, tesseract-lang on Homebrew). The
+# `deu_latf` model from tessdata_best is usually better; put it into your
+# tessdata and use lang = "deu_latf". If a language is not installed the
+# engine reports "not available" and those lines are skipped, not misread.
+engine = "tesseract"
+lang = "deu+frk"
+# The gap to a VLM was largest on this class in our bench, so it is the first
+# class worth re-checking once you trust a VLM not to invent:
+# engine = "churro"
+
+[by_kind.cyrillic-print]
+engine = "tesseract"
+lang = "ukr+rus"
+# A VLM was clearly better on the clean lines of this class in our bench and
+# only marginally better on the rest; switch if your bench agrees, and compare
+# the output with Tesseract's on the same lines before a full re-run:
+# engine = "churro"
+
+# ── When the line class is unknown ────────────────────────────────────────
+# Lines on sheets without a script class, and lines on hybrid sheets (printed
+# form filled in by hand). Their route rests on the sheet's language only and
+# is marked routed_by = "fallback": the cheapest lines to improve by adding
+# ground truth and line classification.
+
+[fallback]
+# A hybrid sheet is mostly a printed form with handwritten entries, so most of
+# its lines are print. Take the print engine by language.
+engine = "tesseract"
+# Sheet language (ISO 639-1) -> Tesseract languages.
+lang_map = { pl = "pol", de = "deu", uk = "ukr", ru = "rus", la = "lat", cs = "ces", hu = "hun", en = "eng" }
+lang_default = "pol+deu"
+
+# ── Second hypothesis (`metrikon htr --second`) ───────────────────────────
+# Engines read DIFFERENT words correctly: in our measurements the union of a
+# TrOCR model and a VLM covered roughly half again as many verbatim words as
+# the better engine alone. And agreement between the two predicts correctness:
+# where they agree the error against ground truth was several times lower than
+# where they disagree. The agreement is stored per line (line_text.agreement)
+# and used downstream as a free confidence estimate.
+#
+# The second engine is chosen from a DIFFERENT family than the first: the
+# point is that they make different mistakes. Two relatives from one model
+# family are useless as a second opinion. A second engine equal to the first
+# is skipped.
+[second_pass]
+latin-cursive    = "churro"              # TrOCR + VLM
+kurrent          = "churro"
+cyrillic-cursive = "trocr-cyrillic"      # different training corpus than the primary
+latin-print      = "churro"
+fraktur          = "churro"
+cyrillic-print   = "churro"
+# A lighter, different-family alternative for Latin script: a CTC model
+# without a language model on top (Zenodo McCATMuS, 16th–21st centuries):
+# latin-cursive  = "kraken-mccatmus"
+#
+# Fallback lines get no second hypothesis: it is the largest group with the
+# smallest benefit — the first pass already reads them half-blind.

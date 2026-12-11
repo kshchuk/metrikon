@@ -1,0 +1,14 @@
+# Hub crontab (run `crontab -e` as the account that owns the checkout).
+# Replace /srv/metrikon with your checkout. Logs: data/logs/nightly-*.log
+#
+# Optional settings for the scripts can be put here, e.g.
+# METRIKON_BACKUP_DIR=/var/backups/metrikon
+# METRIKON_BACKUP_OFFSITE=archivist@backup.example.org:backups
+# METRIKON_GRAMPS_CONTAINER=gramps-web-grampsweb-1
+
+# Nightly: identity -> GEDCOM -> Gramps Web re-import (if configured) -> backup.
+30 3 * * * /bin/bash /srv/metrikon/deploy/hub/nightly.sh
+
+# Optional, with Gramps Web: its own daily backup, only when the tree changed
+# (people's edits in Gramps Web live only there).
+# 15 4 * * * /bin/bash /srv/metrikon/deploy/gramps-web/backup_gramps.sh >> /srv/metrikon/data/logs/gramps-backup.log 2>&1

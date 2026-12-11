@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Heavy-compute worker: claims jobs from the queue on the hub, computes on the
+     GPU / Apple silicon of this machine and returns machine layers. Hub address:
+     [remote] hub / hub_dir in metrikon.toml.
+     Template: @ROOT@, @PYTHON@ and @HOME@ are filled in by
+     sh deploy/worker/install-agents.sh, which installs all agents. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>org.metrikon.worker</string>
+  <key>WorkingDirectory</key><string>@ROOT@</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@PYTHON@</string><string>-u</string>
+    <string>-m</string><string>metrikon.cli</string>
+    <string>worker</string>
+    <string>--loop</string>
+    <string>--interval</string>
+    <string>60</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <!-- Without ProcessType launchd applies "background" CPU and I/O limits to
+       an agent, and on Apple silicon that hurts a lot: in our experience a
+       fine-tune ran many times slower and the model worker got only a few
+       percent of CPU time. Interactive = the same limits as a normal app. -->
+  <key>ProcessType</key><string>Interactive</string>
+  <key>LowPriorityIO</key><false/>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>30</integer>
+  <key>StandardOutPath</key><string>@HOME@/Library/Logs/org.metrikon.worker.log</string>
+  <key>StandardErrorPath</key><string>@HOME@/Library/Logs/org.metrikon.worker.log</string>
+</dict>
+</plist>

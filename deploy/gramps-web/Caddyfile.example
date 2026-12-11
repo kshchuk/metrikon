@@ -1,0 +1,6 @@
+# Reverse proxy for Gramps Web; install.sh appends this block to
+# /etc/caddy/Caddyfile with tree.example.org replaced by GRAMPSWEB_DOMAIN.
+tree.example.org {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:5055
+}

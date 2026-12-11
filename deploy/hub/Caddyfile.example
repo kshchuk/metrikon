@@ -1,0 +1,38 @@
+# Caddy in front of the review queue (automatic HTTPS from Let's Encrypt).
+# Copy to deploy/hub/Caddyfile, replace the domains, then run
+# deploy/hub/install-root.sh. The app itself listens on 127.0.0.1 only.
+
+# Optional global options. Example: keep Caddy off port 80 when another web
+# server already uses it; certificates then come via TLS-ALPN on 443.
+# {
+#     http_port 8080
+# }
+
+# Review queue, invite mode (personal links: `metrikon invite add NAME`).
+review.example.org {
+    encode zstd gzip
+    # Defence in depth: never pass a client-supplied identity header to the
+    # app. Invite mode ignores it anyway, but if someone later switches the
+    # app to header mode while Caddy is reachable from the internet, the
+    # forged header is dropped here and login fails closed. Adjust the name if
+    # you changed [web] auth_header. For header mode use an authenticating
+    # proxy that talks to 127.0.0.1 directly (e.g. a Cloudflare Tunnel), not
+    # this block -- see docs/DEPLOY.md.
+    request_header -Cf-Access-Authenticated-User-Email
+    reverse_proxy 127.0.0.1:8848
+}
+
+# Optional: Gramps Web with the exported family tree (deploy/gramps-web/).
+# tree.example.org {
+#     encode zstd gzip
+#     reverse_proxy 127.0.0.1:5055
+# }
+
+# Optional: an extra password in front of any site (generate the hash with
+# `caddy hash-password`). Do not combine with header mode.
+# admin.example.org {
+#     basic_auth {
+#         archivist <bcrypt-hash>
+#     }
+#     reverse_proxy 127.0.0.1:8848
+# }

@@ -1,0 +1,31 @@
+metrikon
+Copyright (C) 2026 Yarik Kishchuk <https://github.com/kshchuk>
+
+metrikon is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version.
+
+metrikon is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more
+details.
+
+You should have received a copy of the GNU Affero General Public License
+along with metrikon, in the file LICENSE. If not, see
+<https://www.gnu.org/licenses/>.
+
+Source code: https://github.com/kshchuk/metrikon
+
+Additional terms under section 7(b) of the GNU Affero General Public License:
+copies and modified versions of metrikon must preserve this NOTICE file, and
+works containing metrikon must keep the attribution "Based on metrikon by
+Yarik Kishchuk (https://github.com/kshchuk/metrikon)" in their source code
+and in the Appropriate Legal Notices they display.
+
+Commercial licences: the author also offers metrikon under a commercial
+licence for uses the AGPL does not allow, such as closed-source products or
+closed network services. To ask about one, open an issue at
+https://github.com/kshchuk/metrikon/issues.
+
+Dependencies, pretrained models and adapters keep their own licences.
