@@ -30,7 +30,8 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+# The package's own checkout: config.py is loaded from here by path.
+CODE = Path(__file__).resolve().parents[2]
 
 
 def _load_config():
@@ -43,7 +44,7 @@ def _load_config():
     """
     import importlib.util
     spec = importlib.util.spec_from_file_location(
-        "_metrikon_config", ROOT / "metrikon" / "config.py")
+        "_metrikon_config", CODE / "metrikon" / "config.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -285,7 +286,7 @@ def _registry() -> tuple[dict[str, tuple[Path, str]], dict[str, Path], dict[str,
             d = local_dir(repo)
         elif spec.get("path"):
             d = Path(spec["path"]).expanduser()
-            d = d if d.is_absolute() else ROOT / d
+            d = d if d.is_absolute() else _CONFIG.ROOT / d
         else:
             print(f"[htr.adapters] {name}: needs 'repo' or 'path'", file=sys.stderr)
             continue

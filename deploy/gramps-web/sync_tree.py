@@ -12,6 +12,7 @@ plus what GEDCOM cannot carry:
 - optional research tasks (tag ToDo) and blog posts (tag Blog) from the
   extras file: {"tasks": [{"title", "text", "priority"}],
   "blog": [{"title", "text", "attrs": [[k, v]], "media": [{"path", "title", "mime"}]}]}.
+  Tasks, posts and their media are private unless an entry says "private": false.
 The container has a CPU ceiling (docker-compose.yml), so this process cannot
 overload a small host either.
 """
@@ -60,24 +61,33 @@ def tag(db, trans, name):
     return t.handle
 
 
-def source(db, trans, title, text, tag_handle, note_type, attrs=(), media=()):
+def source(db, trans, title, text, tag_handle, note_type, attrs=(), media=(),
+           private=True):
+    """A task or a blog post. Private unless the entry says "private": false:
+    they are built from documents about real, possibly living people, and a
+    private object is hidden from guests and from members without the right to
+    see private records."""
     n = Note()
+    n.set_privacy(private)
     n.set_styledtext(StyledText(text))
     n.set_type(note_type)
     n.add_tag(tag_handle)
     db.add_note(n, trans)
     s = Source()
+    s.set_privacy(private)
     s.set_title(title)
     s.add_note(n.handle)
     s.add_tag(tag_handle)
     for m in media:          # post attachments: path relative to /app/media
         o = Media()
+        o.set_privacy(m.get("private", private))
         o.set_path(m["path"])
         o.set_mime_type(m.get("mime", "application/pdf"))
         o.set_description(m["title"])
         o.add_tag(tag_handle)
         db.add_media(o, trans)
         r = MediaRef()
+        r.set_privacy(m.get("private", private))
         r.set_reference_handle(o.handle)
         s.add_media_reference(r)
     for k, v in attrs:
@@ -217,12 +227,14 @@ with app.app_context():
                 todo = tag(db, trans, "ToDo")
                 for t in extras["tasks"]:
                     source(db, trans, t["title"], t["text"], todo, NoteType.TODO,
-                           [("Status", "Open"), ("Priority", t.get("priority", 1))])
+                           [("Status", "Open"), ("Priority", t.get("priority", 1))],
+                           private=t.get("private", True))
             if extras["blog"]:
                 blog = tag(db, trans, "Blog")
                 for b in extras["blog"]:
                     source(db, trans, b["title"], b["text"], blog, NoteType.SOURCE_TEXT,
-                           attrs=b.get("attrs", ()), media=b.get("media", ()))
+                           attrs=b.get("attrs", ()), media=b.get("media", ()),
+                           private=b.get("private", True))
         step(f"tasks {len(extras['tasks'])}, blog posts {len(extras['blog'])}")
     finally:
         close_db(db)

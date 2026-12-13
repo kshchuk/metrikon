@@ -18,7 +18,9 @@ year_min = 1780
 year_max = 1950
 
 [paths]
-# Relative paths are resolved against the repository root.
+# Relative paths: `models` is resolved against the shared tools folder
+# (METRIKON_TOOLS, default ~/.local/share/metrikon), everything else against
+# the project folder (the one that holds this file).
 models = "models"
 router = "config/router.toml"        # copy from config/router.example.toml
 places = "config/places.csv"         # copy from config/places.example.csv
@@ -27,6 +29,9 @@ knowledge = "docs/knowledge.md"      # optional free-form notes for the chat
 [ingest]
 # Encoding of file names in zips written without the UTF-8 flag.
 zip_encoding = "cp866"
+# Keep a copy of every added PDF in data/originals/ (the project stays
+# self-contained when the source zip or folder moves).
+keep_originals = true
 
 [vlm]
 # Local vision-language model (ollama) for sheet classification and drafts.
@@ -69,6 +74,33 @@ receipt_payers = {}                  # e.g. { "Jan" = "Nowak" }
 [gedcom]
 home_person = ""                     # "Given Surname [birth year]"
 home_place = ""
+
+[books]
+# Documentary books (`metrikon person-books`, `lineage-books`, `directory`,
+# `album`). They are written to data/export/books/ and describe real people:
+# keep them private, never publish them without the consent of the family.
+min_documents = 5                    # a person gets a book from this many documents
+min_persons = 10                     # a lineage gets a book from this many persons
+model = ""                           # life stories; "" = [cloud] text_model
+budget_tokens = 0                    # stop after this many tokens; 0 = no guard
+publish = false                      # attach books in Gramps Web (as private records)
+typst = "typst"
+dot = "dot"
+setting = ""                         # where the story happens; "" = [gedcom] home_place
+historical_context = ""              # a few sentences about the region and its periods
+# Periods for the chapters of a lineage book (decades if empty):
+# periods = [{name = "Before 1848", to = 1847}, {name = "1848-1918", from = 1848, to = 1918}]
+
+[gaps]
+# Archive research plan (`metrikon gaps`): who is missing, which record would
+# fill the gap, and which archive holds it.
+root = ""                            # "" = [gedcom] home_person
+max_steps = 3                        # how many generations up from the root
+# Where to look; `covers` is any of birth, death, marriage, property, any.
+# [[gaps.archives]]
+# name = "Regional state archive, parish registers"
+# covers = ["birth", "death", "marriage"]
+# years = "1784-1939"
 
 # Extra LoRA adapters as HTR engines (see docs/TRAINING.md):
 # [htr.adapters.my-kurrent]

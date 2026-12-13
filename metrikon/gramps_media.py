@@ -86,7 +86,7 @@ def pdf_file(doc_id: str) -> str:
 
 def _source_zips() -> list[Path]:
     """The ingested zip archives: [gramps] source_zips, a glob relative to the
-    repository root (absolute patterns work too)."""
+    project folder (absolute patterns work too)."""
     pattern = cfg("gramps", "source_zips", "*.zip") or "*.zip"
     return [Path(p) for p in sorted(glob.glob(str(ROOT / pattern)))]
 
@@ -99,6 +99,15 @@ def pdfs(conn: sqlite3.Connection, docs: set[str]) -> dict[str, str]:
     want = {d: (m, h) for d, m, h in conn.execute("SELECT id, zip_member, sha256 FROM document")
             if d in docs}
     out = {d: pdf_file(d) for d in want if (OUT / pdf_file(d)).exists()}
+    # Copies kept by `metrikon add` (data/originals/) come first: they do not
+    # depend on the source zip or folder still being where it was.
+    for d in [d for d in want if d not in out]:
+        orig = DATA / "originals" / f"{d}.pdf"
+        if orig.exists() and hashlib.sha256(orig.read_bytes()).hexdigest() == want[d][1]:
+            dst = OUT / pdf_file(d)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(orig, dst)
+            out[d] = pdf_file(d)
     missing = {d for d in want if d not in out}
     for zp in _source_zips() if missing else []:
         with zipfile.ZipFile(zp) as z:

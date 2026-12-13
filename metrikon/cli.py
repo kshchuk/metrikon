@@ -27,8 +27,58 @@ def _indent(msg: str) -> None:
 
 
 def cmd_init(args) -> int:
-    db.init()
-    print(f"database created: {db.DB_PATH}")
+    from . import config
+    from .project import init_project
+    langs = [x.strip() for x in args.languages.split(",")] if args.languages else None
+    folder = Path(args.folder).expanduser().resolve() if args.folder else config.PROJECT
+    here = folder == config.PROJECT
+    created = init_project(folder, name=args.name, languages=langs,
+                           target_language=args.target_language,
+                           config_path=config.CONFIG_PATH if here else None,
+                           db_path=db.DB_PATH if here else None)
+    print(f"project: {folder}")
+    for c in created:
+        _indent(f"created {c}")
+    if not created:
+        _indent("everything was already there")
+    print("\nnext:")
+    if not here:
+        _indent(f"cd {folder}")
+    _indent("metrikon add <folder | zip | PDF | images>")
+    _indent("metrikon run        # every stage that has work and its tools")
+    _indent("metrikon status     # what is done, what is next")
+    _indent("metrikon doctor     # which optional tools are missing")
+    return 0
+
+
+def _print_add(stats: dict, dry_run: bool = False) -> None:
+    verb = "would add" if dry_run else "added"
+    print(f"documents {verb}: {stats['documents']}")
+    if not dry_run:
+        print(f"pages:            {stats['passes']}")
+    if stats["known"]:
+        print(f"already present:  {stats['known']} (same content; nothing changed)")
+    if stats["skipped"]:
+        print(f"skipped:          {len(stats['skipped'])}")
+        for name, err in stats["skipped"][:10]:
+            _indent(f"{name}: {err}")
+
+
+def cmd_add(args) -> int:
+    from .ingest import add
+    from .sources import handler_for
+    bad = [p for p in args.paths if handler_for(p) is None]
+    if bad:
+        for p in bad:
+            print(f"cannot read {p}: not a folder, zip, PDF or image (or it does not exist)",
+                  file=sys.stderr)
+        return 1
+    conn = db.init()
+    stats = add(args.paths, conn, limit=args.limit, images=args.images,
+                dry_run=args.dry_run, progress=_indent if args.verbose else None)
+    _print_add(stats, args.dry_run)
+    if stats["documents"] and not args.dry_run:
+        print("\nnext: metrikon run   (or metrikon status)")
     return 0
 
 
@@ -40,13 +90,25 @@ def cmd_ingest(args) -> int:
         return 1
     conn = db.init()
     stats = ingest(zip_path, conn, limit=args.limit)
-    print(f"documents:     {stats['documents']}")
-    print(f"scanner passes: {stats['passes']}")
-    if stats["skipped"]:
-        print(f"skipped: {len(stats['skipped'])}")
-        for name, err in stats["skipped"][:10]:
-            print(f"  {name}: {err}")
+    _print_add(stats)
     return 0
+
+
+def cmd_status(args) -> int:
+    from .pipeline import print_status
+    return print_status(db.init())
+
+
+def cmd_run(args) -> int:
+    from .pipeline import run
+    only = [x.strip() for x in args.only.split(",")] if args.only else None
+    return run(db.init(), until=args.until, only=only, dry_run=args.dry_run,
+               queue_heavy=args.queue_heavy)
+
+
+def cmd_doctor(args) -> int:
+    from .doctor import run as doctor_run
+    return doctor_run(verbose=args.verbose)
 
 
 def cmd_stitch(args) -> int:
@@ -56,7 +118,7 @@ def cmd_stitch(args) -> int:
     def progress(i, n, name):
         print(f"[{i}/{n}] {name[:60]}", flush=True)
 
-    counts = scan_all(conn, progress)
+    counts = scan_all(conn, progress, only_new=getattr(args, "new", False))
     print("\nverdicts:")
     for k in sorted(counts, key=lambda x: -counts[x]):
         print(f"  {counts[k]:5d}  {k}")
@@ -931,22 +993,89 @@ def cmd_stats(args) -> int:
     return 0
 
 
+def _take_project(argv: list[str]) -> str | None:
+    """Remove a leading ``-C DIR`` / ``--project DIR`` / ``--project=DIR``."""
+    if argv and argv[0] in ("-C", "--project") and len(argv) > 1:
+        folder = argv[1]
+        del argv[:2]
+        return folder
+    if argv and argv[0].startswith("--project="):
+        return argv.pop(0).split("=", 1)[1]
+    return None
+
+
 def main(argv=None) -> int:
+    from . import config
+    argv = list(sys.argv[1:] if argv is None else argv)
+    folder = _take_project(argv)
+    if folder is not None:
+        target = Path(folder).expanduser().resolve()
+        if target != config.PROJECT:
+            # Paths are resolved once, at import: start again with the project pinned.
+            os.environ["METRIKON_PROJECT"] = str(target)
+            for k in ("METRIKON_HOME", "METRIKON_CONFIG", "METRIKON_DATA", "METRIKON_DB"):
+                os.environ.pop(k, None)
+            os.execv(sys.executable, [sys.executable, "-m", "metrikon", *argv])
+    config.export_env()
+
     p = argparse.ArgumentParser(
         prog="metrikon",
+        usage="metrikon [-C PROJECT] COMMAND ...",
         description=f"{cfg('archive', 'name')}: digitisation pipeline for metrical books"
-                    " and family archives")
-    sub = p.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
+                    " and family archives. Project: "
+                    f"{config.PROJECT} (choose another with -C PROJECT).",
+        epilog="Start with: metrikon init <folder>, then metrikon add <scans>,"
+               " then metrikon run.")
+    sub = p.add_subparsers(dest="cmd", required=True, metavar="COMMAND", prog="metrikon")
+
+    # ---- project
+    pin = sub.add_parser("init", help="create a project folder (config, routing table, database)")
+    pin.add_argument("folder", nargs="?",
+                     help="the project folder (default: the current project)")
+    pin.add_argument("--name", help="archive name shown in the UI and exports")
+    pin.add_argument("--languages", help="ISO 639-1 codes in the documents, e.g. pl,la,de,uk")
+    pin.add_argument("--target-language",
+                     help="language of normalised text, translations and answers")
+    pin.set_defaults(fn=cmd_init)
+
+    pa = sub.add_parser("add", help="add scans: folders, zips, PDFs, images (repeat-safe)")
+    pa.add_argument("paths", nargs="+", metavar="PATH")
+    pa.add_argument("--images", choices=["per-folder", "per-file"], default="per-folder",
+                    help="images of one folder form one document (default) or one each")
+    pa.add_argument("--limit", type=int, help="only the first N documents")
+    pa.add_argument("--dry-run", action="store_true", help="only show what would be added")
+    pa.add_argument("-v", "--verbose", action="store_true", help="one line per document")
+    pa.set_defaults(fn=cmd_add)
+
+    pst_ = sub.add_parser("status", help="what is done, what is left, what is next")
+    pst_.set_defaults(fn=cmd_status)
+
+    prn = sub.add_parser("run", help="run every stage that has work left and its tools present")
+    prn.add_argument("--until", metavar="STAGE", help="stop after this stage")
+    prn.add_argument("--only", metavar="STAGES", help="only these stages, comma-separated")
+    prn.add_argument("--dry-run", action="store_true", help="only show what would run")
+    prn.add_argument("--queue-heavy", action="store_true",
+                     help="hub + worker: queue heavy stages as jobs instead of running them")
+    prn.set_defaults(fn=cmd_run)
+
+    pdo = sub.add_parser("doctor", help="check dependencies, tools, models and configuration")
+    pdo.add_argument("-v", "--verbose", action="store_true")
+    pdo.set_defaults(fn=cmd_doctor)
+
+    # ---- documentary books, family testimony, research plan (metrikon.books)
+    from . import books
+    books.register(sub)
 
     # ---- ingest and sheets
-    sub.add_parser("init", help="create the database").set_defaults(fn=cmd_init)
-
-    pi = sub.add_parser("ingest", help="load a zip of scanned PDFs into the database")
+    pi = sub.add_parser("ingest", help="(kept for 0.1 scripts) same as: add ZIP")
     pi.add_argument("zip")
     pi.add_argument("--limit", type=int, help="limit the number of documents (for tests)")
     pi.set_defaults(fn=cmd_ingest)
 
-    sub.add_parser("stitch", help="find multi-pass scans").set_defaults(fn=cmd_stitch)
+    pst = sub.add_parser("stitch", help="find multi-pass scans")
+    pst.add_argument("--new", action="store_true",
+                     help="only documents never compared before (what `run` uses)")
+    pst.set_defaults(fn=cmd_stitch)
     sub.add_parser("assemble", help="stitch confirmed groups into sheets"
                    ).set_defaults(fn=cmd_assemble)
     sub.add_parser("apply", help="apply operator decisions").set_defaults(fn=cmd_apply)

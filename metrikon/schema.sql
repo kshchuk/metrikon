@@ -15,8 +15,22 @@ CREATE TABLE IF NOT EXISTS document (
     year_hint    INTEGER,                -- year from the file name, if any. A hint, not a fact.
     is_manuscript_hint INTEGER DEFAULT 0,-- a manuscript marker in the name (cfg ingest.manuscript_markers)
     n_pdf_pages  INTEGER NOT NULL,
-    sha256       TEXT NOT NULL,
-    bytes        INTEGER NOT NULL
+    sha256       TEXT NOT NULL,          -- content hash: the identity of a document (re-adding is a no-op)
+    bytes        INTEGER NOT NULL,
+    source       TEXT,                   -- where it was added from: zip, folder, file or URL
+    kind         TEXT NOT NULL DEFAULT 'pdf',  -- pdf | images
+    added_at     TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_document_sha ON document(sha256);
+
+-- Year of a document, decided by the identity stage (docyear.py) or a person.
+CREATE TABLE IF NOT EXISTS document_year (
+    document_id TEXT PRIMARY KEY REFERENCES document(id) ON DELETE CASCADE,
+    year        INTEGER NOT NULL,
+    precision   TEXT NOT NULL,           -- year | decade
+    source      TEXT NOT NULL,
+    note        TEXT,
+    decided_at  TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
 
 -- One scanner pass = one PDF page.
