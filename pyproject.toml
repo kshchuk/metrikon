@@ -1,6 +1,6 @@
 [project]
 name = "metrikon"
-version = "0.1.0"
+version = "0.2.0.dev0"
 description = "Toolkit for digitising archival metrical books and family archives: scan stitching, handwritten text recognition, human review queue, identity resolution and export to Gramps Web."
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -20,6 +20,12 @@ dependencies = [
     "tqdm>=4.66",
 ]
 
+[project.urls]
+Homepage = "https://github.com/kshchuk/metrikon"
+Documentation = "https://kshchuk.github.io/metrikon/"
+Issues = "https://github.com/kshchuk/metrikon/issues"
+Changelog = "https://github.com/kshchuk/metrikon/blob/main/CHANGELOG.md"
+
 [project.optional-dependencies]
 # Web review queue (annotation site).
 web = ["fastapi>=0.110", "uvicorn>=0.29", "pydantic>=2.6"]
@@ -37,6 +43,12 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["metrikon"]
+
+# Templates for `metrikon init`, so an installed wheel can create projects.
+[tool.hatch.build.targets.wheel.force-include]
+"metrikon.example.toml" = "metrikon/skeleton/metrikon.example.toml"
+"config/router.example.toml" = "metrikon/skeleton/router.example.toml"
+"config/places.example.csv" = "metrikon/skeleton/places.example.csv"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

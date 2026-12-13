@@ -1,0 +1,37 @@
+name: Feature request
+description: Suggest an improvement, a new HTR engine, or support for a new language or region
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues in English or Ukrainian are welcome.
+        **Please do not attach scans, crops, databases or any other data from private family documents.**
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: Describe your use case. For a new language or region, give the period, the scripts and the kinds of documents.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What would you like metrikon to do? Mention existing models, tools or datasets if any.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+    validations:
+      required: false
+  - type: checkboxes
+    id: no-private-data
+    attributes:
+      label: Privacy
+      options:
+        - label: I have not attached any private scans, crops, databases or datasets derived from private family documents.
+          required: true

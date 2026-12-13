@@ -190,6 +190,11 @@ def export(conn: sqlite3.Connection, out: Path | None = None, media: bool = True
         for y in sp_n[x]:
             if strong(x, y) and strong(y, x):
                 spouses[x].add(y)
+    # People and links known from family testimony, not from documents
+    # (family_known.py): numbered from family_known.KNOWN_BASE, their links
+    # outweigh documentary ones. A no-op while its tables are absent or empty.
+    from . import family_known
+    known = family_known.merge(conn, persons, parents, spouses)
     related = set(parents) | {p for ps in parents.values() for p in ps} | set(spouses)
     # Who goes into the tree: everyone with a family link; persons without any
     # link only if they have at least [gedcom] unlinked_min_mentions mentions
@@ -391,6 +396,11 @@ def export(conn: sqlite3.Connection, out: Path | None = None, media: bool = True
         if sfx:
             L.append(f"2 NSFX {_esc(sfx)}")
         L.append(f"1 SEX {'M' if P['sex'] == 'm' else 'F' if P['sex'] == 'f' else 'U'}")
+        if p in known:      # family testimony: no documents, its own source
+            L += family_known.indi_lines(known[p])
+            L += [f"1 FAMC {f}" for f in famc.get(p, [])]
+            L += [f"1 FAMS {f}" for f in fams_of.get(p, [])]
+            continue
         A = attrs.get(p, {})
         for tag, kind in (("BIRT", "birth_date"), ("DEAT", "death_date"), ("BAPM", "baptism_date")):
             ds = [d for d in (gdate(v) for v in A.get(kind, [])) if d]
@@ -459,6 +469,8 @@ def export(conn: sqlite3.Connection, out: Path | None = None, media: bool = True
     for sid, text in conn.execute("SELECT sheet_id, text FROM sheet_translation WHERE status = 'ok'"):
         tr[sid] = text
     lang = cfg("archive", "target_language", "en")
+    if known:               # the "Family testimony" source (family_known.py)
+        L += family_known.source_record()
     for d, s in sour.items():
         _, folder, filename, year = docs[d]
         sheets = sheets_of.get(d, [])

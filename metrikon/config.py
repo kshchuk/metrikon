@@ -1,10 +1,26 @@
 """Project configuration: paths, languages, models, deployment.
 
+Three places matter, and they are deliberately separate:
+
+* **CODE** -- where this package lives (a git checkout or site-packages).
+* **PROJECT** (alias ``ROOT``) -- one archive: ``metrikon.toml``,
+  ``config/`` (routing table, gazetteer) and ``data/`` (database, page
+  images, crops, exports). Create one with ``metrikon init <folder>``.
+* **TOOLS** -- what several projects share and what is large: model weights
+  and the separate HTR/Kraken virtualenvs.
+
+The project is found in this order: ``METRIKON_PROJECT``, the legacy
+``METRIKON_HOME``, the folder of ``METRIKON_CONFIG``, the nearest folder at or
+above the current directory that holds a ``metrikon.toml``, and finally the
+source checkout itself (the layout of metrikon 0.1, where the repository was
+the project). Tools live in ``METRIKON_TOOLS``; without it, a source checkout
+that already has ``models/`` or ``.venv-htr/`` keeps using them, otherwise a
+per-user data folder is used.
+
 Everything that differs between archives lives in one TOML file
-(``metrikon.toml`` next to the repository root, or the file named by
-``METRIKON_CONFIG``). ``metrikon.example.toml`` documents every key; values that
-are missing from the user's file fall back to the defaults below, so a fresh
-checkout works without any configuration at all.
+(``metrikon.toml``); ``metrikon.example.toml`` documents every key, and values
+missing from the user's file fall back to the defaults below, so a fresh
+project works without any configuration at all.
 
 Secrets never go into the TOML file: API keys and tokens are read from the
 environment (see ``.env.example``).
@@ -24,11 +40,63 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-# Repository root: where config/, models/, .venv-htr/ and .venv-kraken/ live.
-ROOT = Path(os.environ.get("METRIKON_HOME") or Path(__file__).resolve().parent.parent)
+# Where the package itself lives (a checkout or site-packages).
+CODE = Path(__file__).resolve().parent.parent
+CONFIG_NAME = "metrikon.toml"
+
+
+def _env_path(name: str) -> Path | None:
+    v = os.environ.get(name)
+    return Path(v).expanduser().resolve() if v else None
+
+
+def find_project(start: Path | None = None) -> Path:
+    """The project folder (see the module docstring for the order)."""
+    for name in ("METRIKON_PROJECT", "METRIKON_HOME"):
+        p = _env_path(name)
+        if p:
+            return p
+    cfg_file = _env_path("METRIKON_CONFIG")
+    if cfg_file:
+        return cfg_file.parent
+    here = (start or Path.cwd()).resolve()
+    for d in (here, *here.parents):
+        if (d / CONFIG_NAME).is_file():
+            return d
+    # metrikon 0.1 layout: the source checkout was the project.
+    if (CODE / "pyproject.toml").is_file():
+        return CODE
+    return here
+
+
+def _user_data_dir() -> Path:
+    if os.name == "nt":
+        base = os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
+    else:
+        base = os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share"
+    return Path(base) / "metrikon"
+
+
+def find_tools() -> Path:
+    """Shared, large things: model weights and the HTR/Kraken virtualenvs."""
+    p = _env_path("METRIKON_TOOLS")
+    if p:
+        return p
+    if any((CODE / n).exists() for n in ("models", ".venv-htr", ".venv-kraken")):
+        return CODE
+    return _user_data_dir()
+
+
+PROJECT = find_project()
+# Kept under its old name: most modules resolve project files against ROOT.
+ROOT = PROJECT
+TOOLS = find_tools()
 # All generated data (database, page images, crops, caches, exports).
-DATA = Path(os.environ.get("METRIKON_DATA") or (ROOT / "data"))
-CONFIG_PATH = Path(os.environ.get("METRIKON_CONFIG") or (ROOT / "metrikon.toml"))
+DATA = _env_path("METRIKON_DATA") or (PROJECT / "data")
+CONFIG_PATH = _env_path("METRIKON_CONFIG") or (PROJECT / CONFIG_NAME)
+# [paths] keys that point into TOOLS rather than into the project.
+TOOL_KEYS = frozenset({"models", "venv_htr", "venv_kraken"})
+
 
 DEFAULTS: dict[str, dict[str, Any]] = {
     "archive": {
@@ -61,6 +129,10 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         # Windows tools write CP866 (Cyrillic DOS) or CP437/CP852.
         "zip_encoding": "cp866",
         "render_dpi": 0,  # 0 = native resolution of the embedded images
+        # Keep a copy of every added PDF under data/originals/, so the project
+        # does not depend on the source zip or folder staying where it was
+        # (Gramps media, re-rendering).
+        "keep_originals": True,
         # Case-insensitive substrings of a PDF file name that mark a
         # manuscript (sets document.is_manuscript_hint). Empty = never.
         "manuscript_markers": ["manuscript", "рукопис", "rękopis", "rekopis",
@@ -271,9 +343,20 @@ def cfg(section: str, key: str, default: Any = _MISSING) -> Any:
 
 
 def path(key: str) -> Path:
-    """A ``[paths]`` entry resolved against the repository root."""
-    p = Path(cfg("paths", key))
-    return p if p.is_absolute() else ROOT / p
+    """A ``[paths]`` entry: absolute as is, relative against TOOLS for the
+    shared keys (models, virtualenvs) and against the project otherwise."""
+    p = Path(cfg("paths", key)).expanduser()
+    if p.is_absolute():
+        return p
+    return (TOOLS if key in TOOL_KEYS else PROJECT) / p
+
+
+def export_env() -> None:
+    """Pin the resolved project and tools for child processes (Kraken,
+    the HTR worker in its own virtualenv, the remote worker), which would
+    otherwise resolve them again from their own working directory."""
+    os.environ.setdefault("METRIKON_PROJECT", str(PROJECT))
+    os.environ.setdefault("METRIKON_TOOLS", str(TOOLS))
 
 
 def env(name: str, default: str | None = None) -> str | None:

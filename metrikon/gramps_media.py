@@ -31,7 +31,31 @@ from .config import cfg
 from .db import DATA, ROOT
 
 OUT = DATA / "export" / "gramps-media"
-SUB = "metrikon"
+# Folder of these files inside the Gramps Web media volume (/app/media/<SUB>).
+# Configurable so that a tree published by an older setup keeps its paths:
+# a different folder would add every scan and book a second time.
+SUB = str(cfg("gramps", "media_subdir", "metrikon") or "metrikon").strip("/")
+
+
+def book_attr() -> str:
+    """The source attribute that ties a blog post to its person book
+    ([gramps] book_attr). A post with the same attribute and key is replaced
+    when the book is published again, so a tree moved from an earlier setup
+    keeps that setup's attribute name and gets no second post."""
+    return str(cfg("gramps", "book_attr", "metrikon-book") or "metrikon-book").strip()
+
+
+def books_private() -> bool:
+    """Whether book posts and PDFs in Gramps Web are private ([books] private,
+    default true). Private records are hidden from guests and from members
+    without the right to see private records; books describe real, possibly
+    living people."""
+    return bool(cfg("books", "private", True))
+
+
+PUBLIC_BOOKS_WARNING = ("[books] private = false: book posts and PDFs are visible to every user"
+                        " of the tree, guests included")
+
 # Name of the Gramps Web container (docker compose project "gramps-web",
 # service "grampsweb" -> gramps-web-grampsweb-1).
 CONTAINER = cfg("gramps", "container", "gramps-web-grampsweb-1")
@@ -86,7 +110,7 @@ def pdf_file(doc_id: str) -> str:
 
 def _source_zips() -> list[Path]:
     """The ingested zip archives: [gramps] source_zips, a glob relative to the
-    repository root (absolute patterns work too)."""
+    project folder (absolute patterns work too)."""
     pattern = cfg("gramps", "source_zips", "*.zip") or "*.zip"
     return [Path(p) for p in sorted(glob.glob(str(ROOT / pattern)))]
 
@@ -99,6 +123,15 @@ def pdfs(conn: sqlite3.Connection, docs: set[str]) -> dict[str, str]:
     want = {d: (m, h) for d, m, h in conn.execute("SELECT id, zip_member, sha256 FROM document")
             if d in docs}
     out = {d: pdf_file(d) for d in want if (OUT / pdf_file(d)).exists()}
+    # Copies kept by `metrikon add` (data/originals/) come first: they do not
+    # depend on the source zip or folder still being where it was.
+    for d in [d for d in want if d not in out]:
+        orig = DATA / "originals" / f"{d}.pdf"
+        if orig.exists() and hashlib.sha256(orig.read_bytes()).hexdigest() == want[d][1]:
+            dst = OUT / pdf_file(d)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(orig, dst)
+            out[d] = pdf_file(d)
     missing = {d for d in want if d not in out}
     for zp in _source_zips() if missing else []:
         with zipfile.ZipFile(zp) as z:

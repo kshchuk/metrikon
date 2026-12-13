@@ -181,11 +181,24 @@ def apply_all(conn: sqlite3.Connection, progress=None) -> dict:
              if not (set(g) & human_passes)]
     stats["skipped_human"] = sum(
         1 for doc, gs in groups.items() for g in gs if set(g) & human_passes)
+    stats["unchanged"] = 0
     for k, (doc, group) in enumerate(items):
         rows = conn.execute(
             "SELECT id, image_path, pdf_page FROM scan_pass WHERE id IN "
             f"({','.join('?' * len(group))}) ORDER BY pdf_page", group
         ).fetchall()
+        # Already assembled from exactly these passes: leave it alone. Rebuilding
+        # it would REPLACE the sheet row, and ON DELETE CASCADE would wipe its
+        # segmentation, transcriptions and facts on every re-run.
+        existing = f"{doc}/s{rows[0]['pdf_page']:03d}" if rows else None
+        if existing:
+            have = {r[0] for r in conn.execute(
+                "SELECT scan_pass_id FROM sheet_pass WHERE sheet_id = ?", (existing,))}
+            img = conn.execute("SELECT image_path FROM sheet WHERE id = ?",
+                               (existing,)).fetchone()
+            if have == set(group) and img and img[0] and (DATA / img[0]).exists():
+                stats["unchanged"] += 1
+                continue
         paths = [DATA / r["image_path"] for r in rows]
         merged = assemble(paths)
         if merged is None:
@@ -198,12 +211,15 @@ def apply_all(conn: sqlite3.Connection, progress=None) -> dict:
         cv2.imwrite(str(DATA / rel), merged,
                     [cv2.IMWRITE_PNG_COMPRESSION, 6])
 
-        # The old single sheets of these passes are no longer needed.
+        # The old single sheets of these passes are no longer needed; a stitched
+        # sheet with a different set of passes (the stitching changed) is
+        # rebuilt from scratch: what was read on the old image does not apply.
         conn.execute(
             f"DELETE FROM sheet WHERE id IN ({','.join('?' * len(group))})", group
         )
+        conn.execute("DELETE FROM sheet WHERE id = ?", (sheet_id,))
         conn.execute(
-            "INSERT OR REPLACE INTO sheet (id, document_id, ordinal, image_path,"
+            "INSERT INTO sheet (id, document_id, ordinal, image_path,"
             " stitch_state) VALUES (?,?,?,?,'confirmed')",
             (sheet_id, doc, ordinal, rel),
         )

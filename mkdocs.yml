@@ -1,0 +1,62 @@
+site_name: metrikon
+site_description: A toolkit for digitising archival metrical books and family archives.
+site_url: https://kshchuk.github.io/metrikon/
+repo_url: https://github.com/kshchuk/metrikon
+repo_name: kshchuk/metrikon
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - content.action.edit
+    - search.suggest
+    - search.highlight
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+
+validation:
+  links:
+    anchors: warn
+
+plugins:
+  - search
+
+# requirements.txt lives next to the pages only so CI can find it.
+exclude_docs: |
+  requirements.txt
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+
+nav:
+  - Home: index.md
+  - Pipeline: pipeline.md
+  - Quick start: quickstart.md
+  - Case study: case-study.md
+  - Comparison: comparison.md
+  - Deployment: DEPLOY.md
+  - Training HTR: TRAINING.md

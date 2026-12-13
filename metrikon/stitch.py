@@ -226,9 +226,18 @@ def analyze_document(conn: sqlite3.Connection, doc_id: str) -> list[PairResult]:
     return out
 
 
-def scan_all(conn: sqlite3.Connection, progress=None) -> dict:
-    """Run every multi-page document and store the verdicts."""
-    docs = conn.execute(
+def pending_documents(conn: sqlite3.Connection) -> list:
+    """Multi-page documents that have never been compared."""
+    return conn.execute(
+        "SELECT id, filename FROM document d WHERE n_pdf_pages > 1"
+        " AND NOT EXISTS (SELECT 1 FROM stitch_pair p WHERE p.document_id = d.id)"
+        " ORDER BY id").fetchall()
+
+
+def scan_all(conn: sqlite3.Connection, progress=None, only_new: bool = False) -> dict:
+    """Run every multi-page document (or, with ``only_new``, only those never
+    compared before) and store the verdicts."""
+    docs = pending_documents(conn) if only_new else conn.execute(
         "SELECT id, filename FROM document WHERE n_pdf_pages > 1 ORDER BY id"
     ).fetchall()
     counts: dict[str, int] = {}
