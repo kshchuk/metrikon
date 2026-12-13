@@ -1,6 +1,6 @@
 [project]
 name = "metrikon"
-version = "0.2.0.dev0"
+version = "0.2.0"
 description = "Toolkit for digitising archival metrical books and family archives: scan stitching, handwritten text recognition, human review queue, identity resolution and export to Gramps Web."
 readme = "README.md"
 license = "AGPL-3.0-or-later"

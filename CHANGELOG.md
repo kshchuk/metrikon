@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
 ### Added
 
 - Projects: `metrikon init [FOLDER] [--name] [--languages] [--target-language]` creates a project folder (`metrikon.toml`, `config/router.toml`, `.gitignore`, `data/archive.db`), never overwriting what exists. Commands find the project by looking for `metrikon.toml` upwards from the current folder; `metrikon -C FOLDER` selects one from anywhere. Model weights and the HTR/Kraken virtualenvs are shared between projects in `METRIKON_TOOLS` (default `~/.local/share/metrikon`).
@@ -61,5 +63,6 @@ Initial public release.
 - Review site: `queue`, `serve` and `invite` provide a multi-user web queue with invite links or a trusted reverse-proxy header.
 - Distribution: `job`, `worker` and `sync` let an always-on hub keep the data while a GPU or Apple-silicon worker pulls heavy jobs over SSH.
 
-[Unreleased]: https://github.com/kshchuk/metrikon/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/kshchuk/metrikon/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/kshchuk/metrikon/releases/tag/v0.2.0
 [0.1.0]: https://github.com/kshchuk/metrikon/releases/tag/v0.1.0
