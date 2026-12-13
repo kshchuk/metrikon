@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use metrikon in your work, please cite it using the metadata below."
+type: software
+title: metrikon
+abstract: >-
+  A toolkit for digitising archival metrical books and family archives. It
+  turns scanned PDFs of parish registers, extracts, certificates, receipts and
+  letters (18th-20th century, Latin/Polish/German/Ukrainian, print and
+  handwriting) into searchable text, structured facts and a family tree in
+  Gramps Web. People correct the machine in a built-in web review queue.
+authors:
+  - given-names: Yarik
+    family-names: Kishchuk
+    alias: kshchuk
+version: 0.1.0
+date-released: 2026-12-11
+license: Apache-2.0
+repository-code: "https://github.com/kshchuk/metrikon"
+keywords:
+  - htr
+  - ocr
+  - genealogy
+  - archives
+  - metrical-books
+  - gramps
+  - trocr
+  - kraken

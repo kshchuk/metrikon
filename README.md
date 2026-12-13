@@ -1,15 +1,45 @@
 # metrikon
 
-**A toolkit for digitising archival metrical books and family archives.**
-It turns scanned PDFs of parish registers, extracts, certificates, receipts and
-letters (18th–20th century, Latin/Polish/German/Ukrainian, print and
-handwriting) into searchable text, structured facts and a family tree in
-[Gramps Web](https://www.grampsweb.org/). People correct the machine in a
-built-in web review queue.
+[![CI](https://github.com/kshchuk/metrikon/actions/workflows/ci.yml/badge.svg)](https://github.com/kshchuk/metrikon/actions/workflows/ci.yml)
+[![Docs](https://img.shields.io/badge/docs-kshchuk.github.io%2Fmetrikon-blue)](https://kshchuk.github.io/metrikon/)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-green)](LICENSE)
+![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue)
+
+**From a box of old scans to a family tree where every fact cites its line.**
+
+metrikon is a local-first toolkit for digitising metrical books and family
+archives: parish registers, extracts, certificates, receipts and letters
+(18th–20th century; Latin, Polish, German Kurrent, Ukrainian cursive and print).
+It stitches multi-pass scans, reads handwriting with engines chosen by
+measurement, extracts facts that are grounded in a specific line, resolves who
+is who, and exports a sourced tree to [Gramps Web](https://www.grampsweb.org/).
+People correct the machine in a built-in web review queue, and their decisions
+always win.
+
+```bash
+metrikon init my-archive && cd my-archive
+metrikon add ~/scans/                 # folders, zips, PDFs, images; repeat-safe
+metrikon run                          # every stage that has work and its tools
+metrikon serve                        # review what the machine was unsure about
+```
+
+- **Built on a real archive.** It grew out of digitising one family's papers
+  from Galicia, 1840–1944: 363 documents, 788 scans, 30 317 text lines, a
+  Gramps tree with a citation for every fact. [Case study →](docs/case-study.md)
+- **Honest about handwriting.** Engines are picked per kind of line by CER/WER
+  on your own ground truth; LoRA fine-tuning on a few hundred corrected lines
+  cut the error rate on Polish/Latin cursive from 0.45 to 0.33.
+- **Nothing invented reaches the tree.** A value that cannot be pointed to on
+  the page becomes a review card, not a fact.
+- **Runs on your machine.** No cloud needed; a remote LLM is optional, behind
+  any OpenAI-compatible endpoint, with a budget cap.
+
+![Two overlapping scanner passes of a letter stitched into one sheet](docs/assets/stitching-synthetic.png)
+<sub>Stitching two scanner passes into one sheet (a fictitious letter from the synthetic test archive).</sub>
 
 ```
-scans (zip of PDFs)
-  └─ ingest ─ stitch multi-pass scans ─ dedup ─ classify (script, language, type)
+scans: folders · zips · PDFs · images
+  └─ add (content-hashed, repeat-safe) ─ stitch multi-pass scans ─ dedup ─ classify
        └─ form templates ─ orientation + line segmentation (Kraken)
             └─ HTR: router picks an engine per line kind
                (TrOCR + LoRA, Kraken, Tesseract, local VLM, optional remote LLM)
@@ -41,7 +71,8 @@ scans (zip of PDFs)
 
 | Stage | Command | What it does |
 |---|---|---|
-| Ingest | `metrikon ingest scans.zip` | Unpacks PDFs (decodes legacy CP866/CP437 zip names), renders pages at native resolution, keeps the PDF's OCR layer as a weak signal |
+| Project | `init`, `status`, `run`, `doctor` | A project folder per archive; what is done and what is next; run every due stage; check tools and models |
+| Adding scans | `metrikon add PATH…` | Folders, zips (also nested, with legacy CP866/CP437 names), PDFs and images (JPEG/PNG/TIFF/WebP); a document is identified by its content hash, so adding again is a no-op; PDFs render at native resolution, their OCR layer kept as a weak signal |
 | Stitching | `stitch`, `assemble`, `apply` | Finds sheets scanned in several overlapping passes (SIFT + RANSAC), stitches them; uncertain pairs go to reviewers |
 | Duplicates | `dedup` | The same sheet scanned twice |
 | Classification | `classify [--vlm]` | Script, language, print/handwriting, document type — a cheap layer from text/layout plus an optional local VLM layer |
@@ -54,38 +85,42 @@ scans (zip of PDFs)
 | Identity | `identity` | Mentions → persons: name normalisation, rules, probabilistic linkage (Splink), merge/split cards |
 | Export | `gedcom` | GEDCOM 5.5.1 with sources, citations and scan media for Gramps / Gramps Web |
 | Search & chat | `search-index`, `ask` | Full-text search over all text layers; answers with citations to lines |
+| Documentary books | `person-books`, `lineage-books`, `directory`, `album` | Typst books per person and per lineage (life story from the archive only, family charts, documents with translations, sources), small directories, and the full scan/transcription/translation album — private by default |
+| Research plan | `gaps`, `gramps-extras` | Which ancestors are missing, which record would fill each gap and which archive holds it; research tasks for Gramps Web |
+| Family testimony | `known` | People and links known from the family rather than documents, exported with their own source |
 | Review site | `queue`, `serve`, `invite` | Multi-user web queue with invite links or a trusted reverse-proxy header |
 | Distribution | `job`, `worker`, `sync` | An always-on hub keeps the data; a GPU/Apple-silicon worker pulls heavy jobs over SSH |
 
 ## Requirements
 
-- Python ≥ 3.11 and [uv](https://docs.astral.sh/uv/) (or plain `pip`)
-- Optional, per stage:
+- Python ≥ 3.11
+- Optional, per stage (`metrikon doctor` tells you what is missing and how to
+  get it; `metrikon run` skips a stage whose tools are absent and says so):
   - [Tesseract](https://github.com/tesseract-ocr/tesseract) with the language packs you need (print)
   - [Kraken](https://kraken.re/) in its own virtualenv (segmentation)
   - PyTorch + transformers + peft in a separate HTR virtualenv (TrOCR engines, fine-tuning) — see [docs/TRAINING.md](docs/TRAINING.md)
   - [ollama](https://ollama.com/) with a vision model (local classification and drafts)
+  - an OpenAI-compatible LLM endpoint (normalisation, translation, facts, persons)
   - Docker for Gramps Web
 
 ## Quick start (synthetic data, ~2 minutes)
 
 The repository ships no scans. A generator creates a tiny fictitious archive
-that exercises ingest, stitching, classification, form clustering and the
+that exercises adding, stitching, classification, form clustering and the
 review site:
 
 ```bash
-git clone https://github.com/<you>/metrikon && cd metrikon
-uv venv --python 3.11 && uv pip install -e '.[all,dev]'
-source .venv/bin/activate
+pip install "metrikon[all] @ git+https://github.com/kshchuk/metrikon"
+# or, from a checkout: uv venv --python 3.11 && uv pip install -e '.[all,dev]'
 
-python examples/make_synthetic_archive.py          # -> examples/synthetic-archive.zip
-metrikon init
-metrikon ingest examples/synthetic-archive.zip     # 4 documents, 5 scanner passes
-metrikon stitch && metrikon assemble               # the two-pass letter becomes one sheet
-metrikon classify                                  # cheap layer; add --vlm with ollama running
-metrikon templates --verify                        # the two receipts share one printed form
-metrikon queue                                     # cards for everything uncertain
-metrikon serve --dev-user you@example.org          # open http://127.0.0.1:8848
+metrikon init demo --name "Demo parish" --languages pl,la,de,uk
+cd demo
+python <checkout>/examples/make_synthetic_archive.py --out synthetic.zip
+metrikon add synthetic.zip          # 4 documents, 5 scanner passes
+metrikon add synthetic.zip          # again: "already present: 4", nothing changes
+metrikon run                        # stitch, assemble, templates, classify, queue
+metrikon status                     # segment waits for Kraken; 4 review cards
+metrikon serve --dev-user you@example.org   # http://127.0.0.1:8848
 ```
 
 Run the tests with `pytest`. To experiment without touching your working
@@ -94,27 +129,33 @@ database, point `METRIKON_DB` (and `METRIKON_DATA`) at a copy.
 ## Working with a real archive
 
 ```bash
-cp metrikon.example.toml metrikon.toml            # languages, years, focus surnames, models
-cp config/router.example.toml config/router.toml  # which engine reads which line kind
-cp config/places.example.csv config/places.csv    # your gazetteer (optional)
-cp .env.example .env                              # secrets, if you use a remote LLM
-
-metrikon ingest /path/to/scans.zip
-metrikon stitch && metrikon assemble && metrikon dedup
-metrikon templates --verify && metrikon classify
-metrikon segment                       # needs .venv-kraken
-metrikon queue && metrikon serve       # let people confirm stitching/classes/orientation
-metrikon apply
-metrikon gt                            # ground-truth cards -> reviewers transcribe
-metrikon bench                         # measure engines on that ground truth
-metrikon htr                           # full run with config/router.toml
-metrikon layers && metrikon facts && metrikon persons
-metrikon identity && metrikon gedcom   # -> data/export/archive.ged
-metrikon search-index
+metrikon init ~/archives/my-family --languages pl,la,de,uk --target-language en
+cd ~/archives/my-family
+$EDITOR metrikon.toml              # years, focus surnames, models, optional LLM
+$EDITOR config/router.toml         # which engine reads which kind of line
+metrikon doctor                    # what is installed, what is missing
+metrikon add ~/scans/box1 ~/scans/box2.zip   # add more any time
+metrikon run                       # resumable; repeat after every review session
+metrikon serve                     # let people confirm what the machine was unsure of
 ```
 
-Every command has `--help`. Long stages are resumable and can be queued for a
-worker with `metrikon job add <kind>` (see `metrikon job list`).
+`metrikon run` asks every stage how much work is left and runs those that
+have work and their tools; `--dry-run` shows the plan, `--only` and
+`--until` narrow it, `--queue-heavy` sends heavy stages to a GPU worker in the
+hub + worker setup. Every stage is also a command of its own (`metrikon
+--help`), and every command has `--help`.
+
+Measuring and improving the handwriting engines is a loop of its own:
+
+```bash
+metrikon gt                        # ground-truth cards -> reviewers transcribe
+metrikon bench                     # CER/WER of every engine on that ground truth
+metrikon finetune ...              # LoRA adapter on your corrected lines (docs/TRAINING.md)
+```
+
+The project folder can be a private git repository: configuration and notes
+are versioned, `data/` (scans, crops, the database, exports) is ignored by
+the `.gitignore` that `init` writes.
 
 ## HTR engines and pretrained adapters
 
@@ -172,14 +213,24 @@ filter rejects chat-like or invented answers.
 - `metrikon.toml` — everything archive-specific; every key is optional and
   documented in [`metrikon.example.toml`](metrikon.example.toml) and in
   `DEFAULTS` of [`metrikon/config.py`](metrikon/config.py).
-- `config/router.toml` — HTR routing table (start from the example).
-- `config/places.csv` — your gazetteer: `name,variants,lat,lon,admin`.
-- Environment (`.env.example`) — secrets and path overrides
-  (`METRIKON_HOME`, `METRIKON_DATA`, `METRIKON_DB`, `METRIKON_CONFIG`).
+- `config/router.toml` — HTR routing table (`init` copies the example).
+- `config/places.csv` — your gazetteer: `name,variants,lat,lon,admin`
+  (optional; example in [`config/places.example.csv`](config/places.example.csv)).
+- The project is the folder with `metrikon.toml` at or above the current
+  directory, or `metrikon -C <folder> …`. Model weights and the HTR/Kraken
+  virtualenvs are shared between projects in `METRIKON_TOOLS` (default
+  `~/.local/share/metrikon`).
+- Environment ([`.env.example`](.env.example)) — secrets and overrides
+  (`METRIKON_PROJECT`, `METRIKON_TOOLS`, `METRIKON_DATA`, `METRIKON_DB`,
+  `METRIKON_CONFIG`).
 
-Everything generated lives under `data/` (database, page images, line crops,
-caches, exports) and is ignored by git. **Never commit scans, crops, the
-database or datasets derived from private family documents.**
+## Privacy
+
+Family archives describe real people, some of them alive. Scans, crops, the
+database, generated texts and exports stay in the project's `data/`, which is
+never committed. **Never publish scans, crops, transcriptions, generated
+biographies or datasets derived from private family documents** without the
+consent of the family.
 
 ## Deployment
 
@@ -188,19 +239,24 @@ split, exposing the review site safely (invite links, a trusted
 authenticating proxy, or LAN only), backups, and `deploy/gramps-web/` for a
 Gramps Web instance that shows the tree with the scans attached.
 
-## Project layout
+## Code layout
 
 ```
 metrikon/            pipeline package (one module per stage)
+  sources.py         where scans come from (folders, zips, PDFs, images; pluggable)
+  ingest.py          `add`: content-hashed, repeat-safe ingest
+  pipeline.py        stages as data: `status` and `run`
+  project.py         `init`: project folders
+  doctor.py          `doctor`: dependency and tool checks
   htr/               engines, routing, ground truth, benchmarking, fine-tuning
   review/            FastAPI review queue + single-page UI
 config/              example router and gazetteer
 deploy/hub/          systemd unit, Caddy example, backups, cron
 deploy/worker/       launchd agents for a macOS worker
 deploy/gramps-web/   docker-compose and sync scripts for Gramps Web
-docs/                DEPLOY.md, TRAINING.md
+docs/                documentation site (MkDocs): pipeline, case study, comparison
 examples/            synthetic archive generator
-tests/               review queue, sync and HTR helpers
+tests/               pipeline, sources, review queue, sync and HTR helpers
 ```
 
 ## License
@@ -220,10 +276,15 @@ cards.
 
 **metrikon** — інструментарій для оцифрування метричних книг і родинних
 архівів: склеювання багатопрохідних сканів, класифікація, сегментація рядків,
-розпізнавання рукописів (польсько-латинський курсив, куррент, українська
+розпізнавання рукописів (польсько-латинський курсив, куррент, український
 скоропис, друк), текстові шари й переклад, факти з посиланням на рядок,
 зіставлення осіб і експорт у GEDCOM / Gramps Web. Люди виправляють машину у
 вбудованій веб-черзі перевірки, і їхні рішення завжди мають пріоритет над
 автоматикою. Усе працює локально; віддалена мовна модель — необов'язкова,
-через будь-який OpenAI-сумісний API. Швидкий старт на синтетичних даних — у
-розділі «Quick start» вище.
+через будь-який OpenAI-сумісний API.
+
+Початок роботи: `metrikon init <тека>`, потім `metrikon add <скани>` (теки,
+zip, PDF, зображення; повторне додавання нічого не ламає), `metrikon run` і
+`metrikon serve` для перевірки. Інструмент виріс з оцифрування архіву однієї
+галицької родини 1840–1944 років — див. [приклад](docs/case-study.md).
+Питання й пропозиції українською — вітаються.
