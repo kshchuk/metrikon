@@ -1,0 +1,55 @@
+name: Bug report
+description: Something does not work as documented
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Issues in English or Ukrainian are welcome.
+        **Please do not attach scans, crops, databases or any other data from private family documents.**
+  - type: input
+    id: version
+    attributes:
+      label: metrikon version
+      description: Output of `pip show metrikon`, or the commit hash if you run from a checkout.
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: OS, version and architecture, and the Python version.
+      placeholder: "macOS 15 (arm64), Python 3.11"
+    validations:
+      required: true
+  - type: input
+    id: stage
+    attributes:
+      label: Stage or command
+      description: Which pipeline stage or command is affected?
+      placeholder: "stitch, htr, identity, gedcom, serve, ..."
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Exact command and output
+      description: The exact command you ran, with its full output or traceback.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: false
+  - type: checkboxes
+    id: no-private-data
+    attributes:
+      label: Privacy
+      options:
+        - label: I have not attached any private scans, crops, databases or datasets derived from private family documents.
+          required: true
