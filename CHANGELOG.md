@@ -20,6 +20,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `known`: people and links known from family testimony, exported to GEDCOM with a "Family testimony" source.
 - `doctor` reports typst and Graphviz for the books.
 - `[books] keep_texts` reuses stored life stories when their dossier, model or prompt changed, so texts the family has already read stay as they are (`--fresh` writes them anew); `[books] lineages` chooses which lineages get a book (`"focus"`, `"all"` or a list of surnames).
+- `[gramps] book_attr` names the source attribute that ties a blog post to its person book, so the posts of a tree moved from an earlier setup are replaced rather than duplicated; `[books] private` (default true) decides whether book posts and PDFs in Gramps Web are private.
 - `[gramps] media_subdir` names the folder in the Gramps Web media volume, and a book published before keeps its media path when it is published again, so moving an existing tree adds no duplicates.
 - Copies of added PDFs are kept in `data/originals/` (`[ingest] keep_originals`), and the Gramps media export uses them, so a project no longer depends on the source zip staying where it was.
 - Documentation site (MkDocs Material) with a quick start, the pipeline, a case study and a comparison with related tools; CI on Python 3.11 and 3.12; issue and pull-request templates; `CITATION.cff`; `CONTRIBUTING.md`.

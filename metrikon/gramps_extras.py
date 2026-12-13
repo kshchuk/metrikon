@@ -14,8 +14,9 @@ every import (``deploy/gramps-web/reimport.sh`` picks it up):
   media folder (gramps_media.push moves only what changed).
 
 Every post that carries a book, and the PDF itself, is marked
-``"private": true``: the books describe real, possibly living people and must
-never become public by default. ``sync_tree.py`` must set the Gramps privacy
+``"private": true`` unless ``[books] private = false``: the books describe
+real, possibly living people and must never become public by default.
+Research tasks are always private. ``sync_tree.py`` sets the Gramps privacy
 flag on such sources, notes and media.
 
     metrikon gramps-extras
@@ -102,6 +103,7 @@ def books(t: dict, books_dir: Path | None = None) -> list[dict]:
     from .books import directory, person_books
     from .translit import slug
     src_dir = Path(books_dir) if books_dir else directory.OUT
+    private = gramps_media.books_private()
     posts = []
 
     def post(fn: str, title: str, text: str) -> None:
@@ -115,9 +117,9 @@ def books(t: dict, books_dir: Path | None = None) -> list[dict]:
             shutil.copy2(src, dst)
         mb = src.stat().st_size / 2**20
         size = f"{mb:.0f} MB" if mb >= 1 else f"{src.stat().st_size // 1024} KB"
-        posts.append({"title": title, "text": text + "\n\n" + t["post_file"], "private": True,
+        posts.append({"title": title, "text": text + "\n\n" + t["post_file"], "private": private,
                       "media": [{"path": rel, "title": f"{title} (PDF, {size})",
-                                 "mime": "application/pdf", "private": True}]})
+                                 "mime": "application/pdf", "private": private}]})
 
     post("directory.pdf", t["post_directory_title"], t["post_directory_text"])
     lineages = []
@@ -137,10 +139,10 @@ def books(t: dict, books_dir: Path | None = None) -> list[dict]:
     post("directory-unattached.pdf", t["post_unattached_title"], t["unattached_intro"])
     # Person books (person_books.py): so they survive a full reload of the tree.
     for e in person_books.load_manifest(src_dir).values():
-        posts.append({"title": e["title"], "text": e["text"], "private": True,
-                      "attrs": [["metrikon-book", e["key"]]],
+        posts.append({"title": e["title"], "text": e["text"], "private": private,
+                      "attrs": [[gramps_media.book_attr(), e["key"]]],
                       "media": [{"path": e["media"], "title": e["title"] + " (PDF)",
-                                 "mime": "application/pdf", "private": True}]})
+                                 "mime": "application/pdf", "private": private}]})
     post("album.pdf", t["post_album_title"], t["post_album_text"])
     return posts
 
@@ -185,5 +187,10 @@ def add_arguments(p) -> None:
 def cmd_gramps_extras(args) -> int:
     from . import db
     build(db.init(), Path(args.out) if args.out else None, progress=lambda m: print(m, flush=True))
-    print("Load with deploy/gramps-web/reimport.sh [--extras-only]. Book posts are marked private.")
+    from . import gramps_media
+    if gramps_media.books_private():
+        print("Load with deploy/gramps-web/reimport.sh [--extras-only]. Book posts are marked private.")
+    else:
+        print("Load with deploy/gramps-web/reimport.sh [--extras-only].")
+        print("note:", gramps_media.PUBLIC_BOOKS_WARNING)
     return 0

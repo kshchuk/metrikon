@@ -35,6 +35,27 @@ OUT = DATA / "export" / "gramps-media"
 # Configurable so that a tree published by an older setup keeps its paths:
 # a different folder would add every scan and book a second time.
 SUB = str(cfg("gramps", "media_subdir", "metrikon") or "metrikon").strip("/")
+
+
+def book_attr() -> str:
+    """The source attribute that ties a blog post to its person book
+    ([gramps] book_attr). A post with the same attribute and key is replaced
+    when the book is published again, so a tree moved from an earlier setup
+    keeps that setup's attribute name and gets no second post."""
+    return str(cfg("gramps", "book_attr", "metrikon-book") or "metrikon-book").strip()
+
+
+def books_private() -> bool:
+    """Whether book posts and PDFs in Gramps Web are private ([books] private,
+    default true). Private records are hidden from guests and from members
+    without the right to see private records; books describe real, possibly
+    living people."""
+    return bool(cfg("books", "private", True))
+
+
+PUBLIC_BOOKS_WARNING = ("[books] private = false: book posts and PDFs are visible to every user"
+                        " of the tree, guests included")
+
 # Name of the Gramps Web container (docker compose project "gramps-web",
 # service "grampsweb" -> gramps-web-grampsweb-1).
 CONTAINER = cfg("gramps", "container", "gramps-web-grampsweb-1")

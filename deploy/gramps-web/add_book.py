@@ -4,10 +4,11 @@
 
 (metrikon/books/person_books.py --publish does this, with GRAMPSWEB_SECRET_KEY
 set). The JSON entry on stdin: key, gid, name, title, text, media (path under
-/app/media), private (default true).
+/app/media), private (default true), attr (default "metrikon-book",
+from [gramps] book_attr).
 
-Writes a blog post (tag Blog, attribute metrikon-book = key; the previous post
-of the same person is replaced) and the PDF on the person's own page (tag
+Writes a blog post (tag Blog, attribute <attr> = key; the previous post of the
+same person is replaced) and the PDF on the person's own page (tag
 Book). PRIVATE BY DEFAULT: the source, its note, the media objects and the
 reference on the person's page get the Gramps privacy flag, so only users
 allowed to see private records see them. The books describe real, possibly
@@ -31,9 +32,8 @@ from gramps_webapi.app import create_app
 from gramps_webapi.dbmanager import WebDbManager
 
 MARK = "metrikon:"
-ATTR = "metrikon-book"
-
 e = json.load(sys.stdin)
+ATTR = str(e.get("attr") or "metrikon-book")
 private = bool(e.get("private", True))
 app = create_app()
 with app.app_context():
