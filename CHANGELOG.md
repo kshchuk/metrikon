@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Copies of added PDFs are kept in `data/originals/` (`[ingest] keep_originals`), and the Gramps media export uses them, so a project no longer depends on the source zip staying where it was.
 - Documentation site (MkDocs Material) with a quick start, the pipeline, a case study and a comparison with related tools; CI on Python 3.11 and 3.12; issue and pull-request templates; `CITATION.cff`; `CONTRIBUTING.md`.
 - End-to-end tests on the synthetic archive and tests for sources, projects and the pipeline.
+- Documentation shows real results from the case-study archive: a Kurrent record of 1865 and a Polish receipt of 1924 with their line segmentation, transcription and translation, pages of a documentary book and the tree in Gramps Web, with surnames, addresses, life dates and source references blurred. Diagrams are Mermaid UML: the pipeline as an activity diagram, hub and worker as a sequence diagram, the life of a review card as a state diagram, and the data model as a class diagram.
 
 ### Changed
 
