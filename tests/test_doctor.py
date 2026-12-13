@@ -73,6 +73,7 @@ def healthy(tmp_path, monkeypatch):
     m(doctor, "_env", lambda name, default=None: default)
     m(doctor, "_docker_binary", lambda: "/usr/bin/docker")
     m(doctor, "_docker_version", lambda: "27.0.1")
+    m(doctor, "_books_tools", lambda: (True, True))
     m(doctor, "_probe_ollama", lambda url, timeout=1.0: pytest.fail("ollama must not be probed"))
     return tmp_path
 
@@ -314,3 +315,10 @@ def test_output_table(healthy, monkeypatch):
 
 if __name__ == "__main__":
     raise SystemExit(pytest.main([__file__, "-q"]))
+
+
+def test_books_tools_missing_is_only_a_skip(healthy, monkeypatch):
+    monkeypatch.setattr(doctor, "_books_tools", lambda: (False, True))
+    r = rows()["books"]
+    assert r.status == "skip" and "typst" in r.detail and "typst" in r.hint
+    assert doctor.run(out=io.StringIO()) == 0
