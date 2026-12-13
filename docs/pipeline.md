@@ -129,6 +129,179 @@ Two rules hold at every stage:
 1. **Decisions are append-only.** The latest decision on a card wins, and earlier ones stay in the history.
 2. **Imports skip human work.** When a worker returns computed layers, human classes, orientations and transcriptions are skipped, even if someone changed them while the worker was running.
 
+### Life of a review card
+
+A card is one row of `review_task`. Its `state` is one of four values:
+
+```mermaid
+stateDiagram-v2
+    [*] --> open : machine stage adds a card
+    [*] --> done : sheet class set directly in the UI
+    open --> locked : handed to a reviewer
+    skipped --> locked : handed to a reviewer who has not answered it
+    done --> locked : reviewer steps back to correct it
+    locked --> done : decision saved
+    locked --> skipped : decision saved with "don't know"
+    locked --> open : lock released or expired, no decision yet
+    locked --> done : lock released or expired, last answer was sure
+    locked --> skipped : lock released or expired, last answer was "don't know"
+```
+
+A lock lasts a limited time and is also dropped when the reviewer leaves, so a card is never stuck with someone who walked away. When a lock is removed, the card returns to the state its latest decision implies: `done` after a sure answer, `skipped` after "don't know", `open` if nobody has answered it yet. A "don't know" does not close a card, because someone else may know.
+
 ## Where the heavy work runs
 
 On a single machine every stage runs locally. In the hub + worker topology, an always-on hub keeps the database and the review site, and a machine with a GPU or Apple silicon pulls heavy jobs over SSH. The details are in [Deployment](DEPLOY.md), and fine-tuning is covered in [Training HTR](TRAINING.md).
+
+## Data model
+
+The main tables of the archive database (`metrikon/schema.sql`) and how they relate. Only the key attributes are shown. The `<<...>>` tag on each table says what kind of data it holds.
+
+```mermaid
+classDiagram
+    direction TB
+
+    class document {
+        <<source>>
+        +TEXT id PK
+        +TEXT sha256
+        +TEXT kind
+    }
+    class scan_pass {
+        <<source>>
+        +TEXT id PK
+        +TEXT document_id FK
+        +INT pdf_page
+        +TEXT image_path
+    }
+    class sheet {
+        <<source>>
+        +TEXT id PK
+        +TEXT document_id FK
+        +INT ordinal
+        +TEXT stitch_state
+    }
+    class sheet_pass {
+        <<machine>>
+        +TEXT sheet_id PK, FK
+        +TEXT scan_pass_id PK, FK
+        +TEXT homography
+    }
+    class seg_line {
+        <<machine>>
+        +TEXT id PK
+        +TEXT sheet_id FK
+        +INT ordinal
+        +TEXT baseline
+    }
+    class line_text {
+        <<machine>>
+        +TEXT line_id PK, FK
+        +TEXT text
+        +TEXT engine
+        +TEXT routed_by
+    }
+    class line_norm {
+        <<machine>>
+        +TEXT line_id PK, FK
+        +TEXT norm
+        +TEXT status
+    }
+    class sheet_translation {
+        <<machine>>
+        +TEXT sheet_id PK, FK
+        +TEXT text
+        +TEXT status
+    }
+    class fact {
+        <<machine>>
+        +INT id PK
+        +TEXT sheet_id FK
+        +TEXT field
+        +TEXT value
+        +TEXT line_id FK
+        +REAL grounded
+    }
+    class person_mention {
+        <<machine>>
+        +INT id PK
+        +TEXT sheet_id FK
+        +TEXT name
+        +TEXT role
+        +TEXT line_id FK
+    }
+    class mention_attr {
+        <<machine>>
+        +INT id PK
+        +INT mention_id FK
+        +TEXT kind
+        +TEXT value
+    }
+    class mention_rel {
+        <<machine>>
+        +INT id PK
+        +INT mention_id FK
+        +TEXT rel
+        +INT target_id FK
+    }
+    class person {
+        <<machine>>
+        +INT id PK
+        +TEXT given
+        +TEXT surname
+        +INT n_mentions
+    }
+    class person_link {
+        <<machine>>
+        +INT mention_id PK, FK
+        +INT person_id FK
+        +TEXT how
+    }
+    class review_task {
+        <<queue>>
+        +INT id PK
+        +TEXT kind
+        +TEXT target
+        +TEXT state
+    }
+    class review_decision {
+        <<human>>
+        +INT id PK
+        +INT task_id FK
+        +TEXT reviewer
+        +TEXT verdict
+        +INT unsure
+    }
+    class identity_override {
+        <<human>>
+        +INT mention_a PK, FK
+        +INT mention_b PK, FK
+        +INT same
+        +TEXT reviewer
+    }
+
+    document "1" *-- "1..*" scan_pass : has
+    document "1" *-- "1..*" sheet : has
+    sheet "1" -- "1..*" sheet_pass : assembled from
+    scan_pass "1" -- "0..*" sheet_pass : covers
+    sheet "1" *-- "0..*" seg_line : has
+    seg_line "1" -- "0..1" line_text : read as
+    seg_line "1" -- "0..1" line_norm : normalised as
+    sheet "1" -- "0..1" sheet_translation : translated as
+    sheet "1" *-- "0..*" fact : yields
+    seg_line "0..1" <-- "0..*" fact : grounded in
+    sheet "1" *-- "0..*" person_mention : yields
+    seg_line "0..1" <-- "0..*" person_mention : grounded in
+    person_mention "1" *-- "0..*" mention_attr : has
+    person_mention "1" *-- "0..*" mention_rel : source
+    person_mention "1" <-- "0..*" mention_rel : target
+    person_mention "1" -- "0..1" person_link : clustered by
+    person "1" -- "1..*" person_link : groups
+    person_mention "1" -- "0..*" identity_override : decided pair
+    review_task "1" *-- "0..*" review_decision : answered by
+    review_task ..> sheet : target, no FK
+    review_task ..> seg_line : target, no FK
+    review_task ..> person : target, no FK
+```
+
+Most tables are **machine layers**: `sheet_pass`, `seg_line`, `line_text`, `line_norm`, `sheet_translation`, `fact`, the `person_mention` family and `person` with `person_link` are written by pipeline stages and can be rebuilt by running the stage again. The tables that hold **human decisions** are `review_decision` (what a reviewer answered, append-only) and `identity_override` (a reviewer's "same person" or "different person" for a pair of mentions). `review_task` is the queue itself: the card is made by a machine stage, but its `state` is driven by people. A few machine tables also carry a human value next to the machine one: a `line_text` row with `engine = 'human'` or `curated:*` is a person's transcription, and a sheet class with `source = 'human'` is a person's class. Re-runs and imports never overwrite these. `review_task.target` points at a sheet, line or person by id without a foreign key, so cards survive when a machine layer is rebuilt.

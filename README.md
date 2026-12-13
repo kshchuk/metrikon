@@ -34,22 +34,82 @@ metrikon serve                        # review what the machine was unsure about
 - **Runs on your machine.** No cloud needed; a remote LLM is optional, behind
   any OpenAI-compatible endpoint, with a budget cap.
 
-![Two overlapping scanner passes of a letter stitched into one sheet](docs/assets/stitching-synthetic.png)
-<sub>Stitching two scanner passes into one sheet (a fictitious letter from the synthetic test archive).</sub>
+## What it produces
 
-```
-scans: folders · zips · PDFs · images
-  └─ add (content-hashed, repeat-safe) ─ stitch multi-pass scans ─ dedup ─ classify
-       └─ form templates ─ orientation + line segmentation (Kraken)
-            └─ HTR: router picks an engine per line kind
-               (TrOCR + LoRA, Kraken, Tesseract, local VLM, optional remote LLM)
-                 └─ text layers: diplomatic → normalised → translation
-                      └─ facts (every value grounded in a line) ─ person mentions
-                           └─ identity resolution (rules + Splink + human cards)
-                                └─ GEDCOM 5.5.1 ─ Gramps Web (tree, scans as media)
-                 ↑
-       web review queue: humans confirm stitching, classes, transcriptions,
-       identities; their decisions always override automation
+Two documents from the [case-study archive](docs/case-study.md), as the
+pipeline left them: the lines found by segmentation, the transcription line by
+line, and the stored machine translation into the archive's working language
+(Ukrainian).
+
+![A probate record of 1865 in a Kurrent hand: segmented lines, the transcription and its translation](docs/assets/example-kurrent-1865.png)
+<sub>Probate record, 1865, German in a Kurrent hand. Every line was confirmed by
+a person in the review queue; surnames, the house number and the date of death
+are blurred here. In English: “No. 4890, presented 3 October 1865. Record of
+the death of Olexa, who died intestate at Jaworów. Declaration of inheritance by
+Paraska, Jurko and Olexa for the minors Maria and Katharina, and the
+unconditional renunciation of Eudokia.”</sub>
+
+![A Polish tax receipt of 1924: printed form filled in by hand, segmented lines, transcription and translation](docs/assets/example-receipt-1924.png)
+<sub>Tax receipt, 1924, a Polish printed form filled in by hand. Lines marked ✓
+were confirmed by a person; lines marked ● are machine readings still waiting
+for review. Surnames are blurred.</sub>
+
+The end result is a family tree in [Gramps Web](https://www.grampsweb.org/)
+where every fact cites the page and the line it was read from, and the scans
+are attached as media.
+
+![Gramps Web hourglass chart of one family across three generations](docs/assets/gramps-tree.png)
+<sub>One family of the case-study archive in Gramps Web, across three
+generations. Given names are kept; surnames and life dates are blurred.</sub>
+
+From the finished tree, `person-books` writes a documentary book for a person:
+a life story built only from what the archive holds, the documents themselves
+with transcription and translation, and the sources. The books stay private by
+default; in the three pages below surnames, addresses, life dates, source
+references and the scans are blurred.
+
+![Three pages of a documentary book: title page, the first chapter, a document with its translation](docs/assets/books-pages.png)
+<sub>Title page, the opening of chapter 1, and a document of 1873 with its
+translation, from the book about a farmer of the 19th century. Given names are
+kept; surnames and everything that would identify a house are blurred.</sub>
+
+## How it works
+
+```mermaid
+flowchart TB
+    S(( )):::start --> IN
+
+    subgraph IN["1 · Scans to sheets"]
+        direction LR
+        ADD["add<br/>content-hashed, repeat-safe"] --> STI["stitch<br/>multi-pass scans"] --> DUP["dedup"]
+    end
+
+    subgraph READ["2 · Reading"]
+        direction LR
+        CLS["classify<br/>script, language, type"] --> TPL["form templates"] --> SEG["orientation +<br/>line segmentation"] --> HTR{{"HTR<br/>engine per line kind"}}
+    end
+
+    subgraph MEAN["3 · Meaning"]
+        direction LR
+        TXT["text layers<br/>diplomatic → normalised → translation"] --> FAC["facts + person mentions<br/>grounded in a line"] --> IDN["identity resolution<br/>rules + Splink"]
+    end
+
+    subgraph OUT["4 · Tree"]
+        direction LR
+        GED["GEDCOM 5.5.1"] --> GRA["Gramps Web<br/>scans as media"]
+    end
+
+    IN --> READ --> MEAN --> OUT --> E((( ))):::stop
+
+    REV[["web review queue<br/>people decide"]]:::human
+    IN -. "uncertain joins" .-> REV
+    READ -. "classes, lines" .-> REV
+    MEAN -. "values, identities" .-> REV
+    REV == "decisions always win" ==> READ & MEAN
+
+    classDef start fill:#000,stroke:#000,color:#000;
+    classDef stop fill:#fff,stroke:#000,stroke-width:3px,color:#000;
+    classDef human fill:#fff4e5,stroke:#d97706,stroke-width:2px;
 ```
 
 ## Design principles

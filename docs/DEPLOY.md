@@ -37,17 +37,28 @@ To let other people review, pick one of the options in
 
 ### How it works
 
+```mermaid
+sequenceDiagram
+    autonumber
+    participant W as Worker
+    participant H as Hub
+
+    loop --loop
+        W->>H: ssh: metrikon job claim
+        Note right of H: queue in the hub DB
+        H-->>W: next job (or none)
+        W->>H: ssh: metrikon snapshot
+        Note right of H: SQLite backup API,<br/>site keeps running
+        H-->>W: rsync down (started by the worker):<br/>data/remote-snapshot.db, data/pages, data/lines, ...
+        Note over W: compute on a private copy<br/>METRIKON_DB=data/remote/archive.db
+        W->>H: rsync up:<br/>data/result dirs, data/remote-job-N.json
+        W->>H: ssh: metrikon import-results ...
+        Note right of H: machine layers only,<br/>human decisions skipped
+        W->>H: ssh: metrikon job finish N done --log-file ...
+    end
 ```
-  worker                                hub
-  ------                                ---
-  metrikon worker --loop  --ssh-->  metrikon job claim         (queue in the DB)
-                          --ssh-->  metrikon snapshot          (consistent DB copy)
-                          <-rsync-  data/remote-snapshot.db, data/{pages,lines,...}
-  compute on a private copy (METRIKON_DB=data/remote/archive.db)
-                          -rsync->  data/<result dirs>, data/remote-job-N.json
-                          --ssh-->  metrikon import-results ...  (machine layers only)
-                          --ssh-->  metrikon job finish N done --log-file ...
-```
+
+The worker starts every step. The hub only answers: it never opens a connection to the worker.
 
 The hub is the single source of truth. The worker keeps no working database
 of its own: for every job it takes a fresh snapshot, computes, and returns
