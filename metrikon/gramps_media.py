@@ -31,7 +31,10 @@ from .config import cfg
 from .db import DATA, ROOT
 
 OUT = DATA / "export" / "gramps-media"
-SUB = "metrikon"
+# Folder of these files inside the Gramps Web media volume (/app/media/<SUB>).
+# Configurable so that a tree published by an older setup keeps its paths:
+# a different folder would add every scan and book a second time.
+SUB = str(cfg("gramps", "media_subdir", "metrikon") or "metrikon").strip("/")
 # Name of the Gramps Web container (docker compose project "gramps-web",
 # service "grampsweb" -> gramps-web-grampsweb-1).
 CONTAINER = cfg("gramps", "container", "gramps-web-grampsweb-1")

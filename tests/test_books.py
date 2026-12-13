@@ -329,3 +329,100 @@ def test_package_registers_commands():
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
+
+
+# ---------- moving an existing archive: kept texts, chosen lineages, media paths
+
+def test_keep_texts_reuses_stored_life_stories(world, conf):
+    conn, ged, out, mini = world
+    by_id = {p["id"]: p for p in mini["persons"]}
+    fake = FakeCloud()
+    biography.write(conn, [_person(mini, 3)], by_id, progress=lambda *_: None, client=fake,
+                    lang="en")
+    assert len(fake.prompts) == 1
+    # Józef's dossier changes after the family has read his story ...
+    conn.execute("INSERT INTO mention_attr (mention_id, kind, value, grounded)"
+                 " VALUES (6, 'occupation', 'miller', 1.0)")
+    conn.commit()
+    gedcom.export(conn, out=ged, media=False)
+    mini2 = directory.load(ged, out, "en")
+    by_id2 = {p["id"]: p for p in mini2["persons"]}
+    jozef = by_id2["I3"]
+    # ... with [books] keep_texts the story stays as it is, and says so.
+    conf(books={"keep_texts": True})
+    msgs = []
+    got = biography.write(conn, [jozef], by_id2, progress=msgs.append, client=fake, lang="en")
+    assert len(fake.prompts) == 1 and "## Origins" in got["I3"][0]
+    assert any("kept 1 life stories" in m for m in msgs)
+    # A person without a stored story still gets one.
+    biography.write(conn, [by_id2["I1"]], by_id2, progress=lambda *_: None, client=fake,
+                    lang="en")
+    assert len(fake.prompts) == 2
+    # --fresh (keep=False) writes it anew despite the setting.
+    biography.write(conn, [jozef], by_id2, progress=lambda *_: None, client=fake, lang="en",
+                    keep=False)
+    assert len(fake.prompts) == 3 and "miller" in fake.prompts[-1]
+
+
+def _mini(**counts):
+    return {"persons": [{"surname": s} for s, n in counts.items() for _ in range(n)]}
+
+
+def test_which_lineages_get_a_book(conf):
+    mini = _mini(Nowak=12, Kowal=11, Lis=3)
+    conf()                                           # no focus surnames: every big lineage
+    assert lineage_books.selected(mini, None, 10) == ["Nowak", "Kowal"]
+    conf(archive={"focus_surnames": ["Kowal"]})      # default "focus": only the focus ones
+    assert lineage_books.selected(mini, None, 10) == ["Kowal"]
+    conf(archive={"focus_surnames": ["Kowal"]}, books={"lineages": "all"})
+    assert lineage_books.selected(mini, None, 10) == ["Kowal", "Nowak"]   # focus first
+    conf(books={"lineages": ["lis"]})                # a list: by hand, any size
+    assert lineage_books.selected(mini, None, 10) == ["Lis"]
+    assert lineage_books.selected(mini, ["Nowak"], 10) == ["Nowak"]       # --surname wins
+    conf(books={"lineages": "everything"})
+    with pytest.raises(directory.BooksError):
+        lineage_books.selected(mini, None, 10)
+
+
+def test_published_book_keeps_its_media_path(world, monkeypatch):
+    conn, ged, out, _mini = world
+    sub = person_books.media_sub()
+    assert person_books.media_path(None, "a.pdf") == f"{sub}/books/people/a.pdf"
+    assert person_books.media_path({"media": f"{sub}/people/old.pdf"}, "a.pdf") \
+        == f"{sub}/people/old.pdf"
+    # A path in another media folder is not reused: it would not be pushed.
+    assert person_books.media_path({"media": "elsewhere/old.pdf"}, "a.pdf") \
+        == f"{sub}/books/people/a.pdf"
+    # A manifest carried over from an older setup: the book is rebuilt (its
+    # hash differs) but stays at the published path, so Gramps gets no duplicate.
+    key = biography.person_key(conn, "I1")
+    (out / "people").mkdir(parents=True)
+    person_books.manifest_path(out).write_text(json.dumps({key: {
+        "key": key, "gid": "I1", "hash": "from-the-old-setup", "pdf": "jan-old.pdf",
+        "media": f"{sub}/people/jan-old.pdf"}}), encoding="utf-8")
+
+    def fake_pdf(typ, out_pdf=None, inputs=None, root=None):
+        Path(out_pdf).write_bytes(b"%PDF-1.7 fake")
+        return Path(out_pdf)
+    monkeypatch.setattr(render, "compile_pdf", fake_pdf)
+    monkeypatch.setattr(render, "dot_svg", lambda *a, **k: None)
+    n = person_books.queue(conn, progress=lambda *_: None, client=FakeCloud(), ged=ged, out=out,
+                           lang="en", min_docs=3, data_root=out / "no-scans")
+    assert n == 1
+    assert person_books.load_manifest(out)[key]["media"] == f"{sub}/people/jan-old.pdf"
+
+
+def test_media_subdir_from_config(conf):
+    import importlib
+
+    from metrikon import gramps_media
+    try:
+        conf(gramps={"media_subdir": "/oldtree/"})
+        importlib.reload(gramps_media)
+        assert gramps_media.SUB == "oldtree"
+        assert gramps_media.sheet_file("a/b/000").startswith("oldtree/pages/")
+        assert person_books.media_sub() == "oldtree"
+    finally:
+        conf()
+        importlib.reload(gramps_media)
+    assert gramps_media.SUB == "metrikon"

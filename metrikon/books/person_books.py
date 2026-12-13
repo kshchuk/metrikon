@@ -62,6 +62,18 @@ def media_sub() -> str:
     return gramps_media.SUB
 
 
+def media_path(previous: dict | None, pdf_name: str) -> str:
+    """Where a book lives in the Gramps Web media volume. A book published
+    before keeps its path, so publishing it again replaces the file and the
+    post instead of adding a second media object next to the old one (also
+    after a move from another setup, once its manifest was carried over and
+    [gramps] media_subdir names the old folder)."""
+    old = (previous or {}).get("media")
+    if old and str(old).startswith(media_sub() + "/"):
+        return str(old)
+    return f"{media_sub()}/books/{SUB}/{pdf_name}"
+
+
 def cite(d: dict) -> str:
     """'Title, year', without repeating a year already in the title."""
     y = str(d["year"]) if d["year"] else ""
@@ -233,7 +245,8 @@ def candidates(conn: sqlite3.Connection, persons: list[dict], min_docs: int,
 def queue(conn: sqlite3.Connection, limit: int | None = None, only: str | None = None,
           progress=print, client=None, publish_to_gramps: bool = False,
           ged: Path | None = None, out: Path | None = None, lang: str | None = None,
-          min_docs: int | None = None, data_root: Path | None = None) -> int:
+          min_docs: int | None = None, data_root: Path | None = None,
+          keep: bool | None = None) -> int:
     """Build (and optionally publish) the books whose dossier changed; returns how many."""
     out = Path(out) if out else OUT
     lang = lang or labels.language()
@@ -252,7 +265,7 @@ def queue(conn: sqlite3.Connection, limit: int | None = None, only: str | None =
             continue
         t0 = time.time()
         bio = biography.write(conn, [p], by_id, progress=lambda *_: None, client=client,
-                              lang=lang).get(p["id"])
+                              lang=lang, keep=keep).get(p["id"])
         if not bio:
             progress(f"{p['short']}: no life story (the model did not answer)")
             continue
@@ -265,7 +278,7 @@ def queue(conn: sqlite3.Connection, limit: int | None = None, only: str | None =
         if p["life"] and p["life"] not in p["name"]:
             title += f", {p['life']}"
         entry = {"key": key, "gid": p["id"], "name": p["short"], "hash": h, "pdf": pdf.name,
-                 "media": f"{media_sub()}/books/{SUB}/{pdf.name}", "title": title,
+                 "media": media_path(man.get(key), pdf.name), "title": title,
                  "private": True,
                  "text": (intro[:700] + ("…" if len(intro) > 700 else ""))
                          + "\n\n" + t["post_text"].format(n=n)}
@@ -293,6 +306,8 @@ def add_arguments(p) -> None:
     p.add_argument("--publish", action="store_true",
                    help="also attach each book to the person in Gramps Web and post it to the"
                         " blog (as PRIVATE records; needs docker and the Gramps Web container)")
+    p.add_argument("--fresh", action="store_true",
+                   help="write life stories anew even with [books] keep_texts = true")
     p.add_argument("--ged", help="GEDCOM file; default: the output of `metrikon gedcom`")
     p.add_argument("--out", help="output folder; default data/export/books")
 
@@ -307,7 +322,8 @@ def cmd_person_books(args) -> int:
                   progress=lambda m: print(m, flush=True),
                   publish_to_gramps=args.publish or bool(cfg("books", "publish", False)),
                   ged=Path(args.ged) if args.ged else None,
-                  out=Path(args.out) if args.out else None, min_docs=args.min_documents)
+                  out=Path(args.out) if args.out else None, min_docs=args.min_documents,
+                  keep=False if getattr(args, "fresh", False) else None)
     except (biography.Disabled, render.RenderError, directory.BooksError) as exc:
         print(exc, file=sys.stderr)
         return 2
