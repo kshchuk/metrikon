@@ -632,16 +632,21 @@ def check_docker() -> Result:
                   "install Docker if you want a local Gramps Web")
 
 
-def check_books() -> Result:
-    """typst renders the documentary books, Graphviz draws their family charts."""
+def _books_tools() -> tuple[bool, bool]:
+    """(typst found, Graphviz found): binaries, the typst Python package, or a
+    Graphviz container."""
+    import importlib.util
     import shutil as _sh
     typst = str(_cfg("books", "typst", "typst") or "typst")
     dot = str(_cfg("books", "dot", "dot") or "dot")
-    has_typst = bool(_sh.which(typst))
-    if not has_typst:
-        import importlib.util
-        has_typst = importlib.util.find_spec("typst") is not None
+    has_typst = bool(_sh.which(typst)) or importlib.util.find_spec("typst") is not None
     has_dot = bool(_sh.which(dot)) or bool(str(_cfg("books", "dot_container", "") or ""))
+    return has_typst, has_dot
+
+
+def check_books() -> Result:
+    """typst renders the documentary books, Graphviz draws their family charts."""
+    has_typst, has_dot = _books_tools()
     extra = [f"typst: {'found' if has_typst else 'missing'}",
              f"graphviz: {'found' if has_dot else 'missing'}"]
     if has_typst and has_dot:
