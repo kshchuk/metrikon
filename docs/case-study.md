@@ -1,6 +1,6 @@
 # A Galician family archive, 1840–1944
 
-metrikon grew out of a private project that digitised one family's archive. This page describes what that project looked like, what was measured, and what the numbers taught. The archive itself is private. For that reason this page contains no family name, no place names, no personal names and no images of documents.
+metrikon grew out of a private project that digitised one family's archive. This page describes what that project looked like, what was measured, and what the numbers taught. The archive itself is private. This page shows two of its documents, from 1865 and 1924, and screenshots of the tree and of the documentary books in which surnames, addresses, life dates and source references are blurred. Nobody living is named or shown.
 
 ## The archive
 
@@ -32,7 +32,7 @@ Pairs the matcher is unsure about go to the review queue, where a person confirm
 
 ![Two overlapping scanner passes of a letter and the sheet assembled from them](assets/stitching-synthetic.png)
 
-*Stitching, shown on the fictitious letter from the synthetic test archive (`examples/make_synthetic_archive.py`); the real archive's scans stay private.*
+*Stitching, shown on the fictitious letter from the synthetic test archive (`examples/make_synthetic_archive.py`); the archive's own multi-pass scans are not shown.*
 
 ## Printed form templates
 
@@ -75,6 +75,18 @@ The three adapters are public on Hugging Face and can be used as drop-in engines
 
 Handwriting varies between parishes and decades, so measure them on your own ground truth before routing to them.
 
+## What a read page looks like
+
+Two documents as the pipeline left them: the lines found by segmentation, the transcription line by line, and the stored machine translation into the archive's working language, Ukrainian.
+
+![A probate record of 1865 in a Kurrent hand: segmented lines, the transcription and its translation](assets/example-kurrent-1865.png)
+
+*Probate record, 1865, German in a Kurrent hand. Every line was confirmed by a person in the review queue; surnames, the house number and the date of death are blurred here. In English: “No. 4890, presented 3 October 1865. Record of the death of Olexa, who died intestate at Jaworów. Declaration of inheritance by Paraska, Jurko and Olexa for the minors Maria and Katharina, and the unconditional renunciation of Eudokia.”*
+
+![A Polish tax receipt of 1924: printed form filled in by hand, segmented lines, transcription and translation](assets/example-receipt-1924.png)
+
+*Tax receipt, 1924, a Polish printed form filled in by hand. Lines marked ✓ were confirmed by a person; lines marked ● are machine readings still waiting for review. The printed text reads cleanly; the handwritten collector's and payer's names are where review is needed. Surnames are blurred.*
+
 ## Facts and identity resolution
 
 Facts were extracted from the transcriptions, each value pointing to the line it came from. Mentions were then linked to persons. The same names recur across generations, so identity resolution is where mistakes are most expensive.
@@ -87,13 +99,21 @@ Facts were extracted from the transcriptions, each value pointing to the line it
 
 The output is a **Gramps Web family tree in which every fact cites the source page and the bounding box of the line it was read from**. Scans are attached as media. Anyone looking at a date can open the page and see the exact line.
 
-<!-- TODO image: an anonymised screenshot of the Gramps Web tree: a person page with a citation pointing at a page and a line box, all names blurred -->
+![Gramps Web hourglass chart of one family across three generations](assets/gramps-tree.png)
+
+![Gramps Web person page with parents and siblings](assets/gramps-person.png)
+
+*One family in Gramps Web: an hourglass chart across three generations, and the person page of one of the sons with his parents and siblings. Given names are kept; surnames, life dates and source references are blurred.*
 
 ## Documentary books
 
 The project then turned the finished tree into documentary books: **37 person books and 5 lineage books, the longest of 147 pages**. Each life story is written by a language model from a dossier of what the archive holds about that person, and nothing else; every document in the book appears with its transcription and translation, and every claim can be traced to a source. metrikon now includes this step (`person-books`, `lineage-books`, `directory`, `album`), rendered with Typst.
 
-The books themselves are not shown here and are not published: they are about real people, and they belong to the family.
+The books are not published: they are about real people, and they belong to the family. The three pages below are shown with surnames, addresses, life dates, source references and the scans blurred.
+
+![Three pages of a documentary book: title page, the first chapter, a document with its translation](assets/books-pages.png)
+
+*Title page, the opening of chapter 1, and a document of 1873 with its translation, from the book about a farmer of the 19th century. Given names are kept; surnames and everything that would identify a house are blurred.*
 
 ## Lessons
 

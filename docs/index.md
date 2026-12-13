@@ -24,13 +24,12 @@ It handles 18th–20th century material in Latin, Polish, German and Ukrainian, 
 
 | Page | What you will find |
 |---|---|
-| [Pipeline](pipeline.md) | Every stage as a flowchart: what goes in, what comes out, and where a person confirms. |
+| [Quick start](quickstart.md) | A whole round on a tiny fictitious archive: init, add, status, run, review. |
+| [Pipeline](pipeline.md) | Every stage as a diagram: what goes in, what comes out, where a person confirms, and the data model. |
 | [Case study](case-study.md) | The family archive metrikon grew out of: 788 scanned pages, 30,317 text lines, and what was measured on the way. |
 | [Comparison](comparison.md) | A neutral comparison with Transkribus, eScriptorium (Kraken), Loghi and DeepHoard, and when to use which. |
 | [Deployment](DEPLOY.md) | Single machine, hub + worker, safe exposure of the review site, backups. |
 | [Training HTR](TRAINING.md) | Fine-tuning a LoRA adapter on lines your reviewers corrected, and measuring it against its base. |
-
-<!-- A quick-start page will be linked here once the command-line interface settles. -->
 
 ## Project links
 
