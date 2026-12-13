@@ -56,7 +56,7 @@ Its authors report, on held-out test films, recall of about 65–75% of true (pa
 - It is a young project tuned on one Galician archive. The pretrained adapters will not read every hand. Measure them on your own ground truth.
 - Setting it up is more work than signing in to a hosted service: several Python environments, optional Tesseract, Kraken and Docker.
 - It has no hosted version. You run and secure the review site yourself ([Deployment](DEPLOY.md)).
-- The documentary books described in the [case study](case-study.md#not-in-metrikon-yet-documentary-books) are planned, not implemented.
+- The life stories in the [documentary books](case-study.md#documentary-books) are written by a language model from the archive's own records. Read them before you share them.
 - Its accuracy on handwriting is modest (see the CER figures in the [case study](case-study.md#fine-tuning-handwriting-recognition)), which is why every line stays reviewable.
 
 ## When to use what
