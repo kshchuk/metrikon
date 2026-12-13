@@ -65,6 +65,10 @@ public_url = ""                      # e.g. "https://review.example.org"
 
 [gramps]
 url = ""                             # e.g. "https://tree.example.org"
+# Folder of scans and books inside the Gramps Web media volume. Keep the old
+# folder name when moving a tree published by another setup, or every media
+# object is added a second time.
+media_subdir = "metrikon"
 
 [identity]
 name_language = "uk"
@@ -81,8 +85,14 @@ home_place = ""
 # keep them private, never publish them without the consent of the family.
 min_documents = 5                    # a person gets a book from this many documents
 min_persons = 10                     # a lineage gets a book from this many persons
+lineages = "focus"                   # "focus": [archive] focus_surnames (or every big
+                                     # lineage if none); "all": every lineage with
+                                     # min_persons, focus first; or a list of surnames
 model = ""                           # life stories; "" = [cloud] text_model
 budget_tokens = 0                    # stop after this many tokens; 0 = no guard
+keep_texts = false                   # reuse stored life stories even when the dossier,
+                                     # model or prompt changed (texts the family has
+                                     # read stay as they are; --fresh writes anew)
 publish = false                      # attach books in Gramps Web (as private records)
 typst = "typst"
 dot = "dot"

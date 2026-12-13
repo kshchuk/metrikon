@@ -6,8 +6,10 @@ documentary life story (biography.write; the same texts as in the person
 books) -> family charts. Members are as in the directory: bearers of the
 surname, their spouses and everyone in the lineage's charts.
 
-Which lineages: every surname with at least ``[books] min_persons`` persons
-(default 10); when ``[archive] focus_surnames`` is set, only those surnames;
+Which lineages (``[books] lineages``): ``"focus"`` (default) -- the surnames
+of ``[archive] focus_surnames`` when set, otherwise every surname with at
+least ``[books] min_persons`` persons (default 10); ``"all"`` -- every surname
+with that many persons, the focus surnames first; or a list of surnames.
 ``--surname`` picks lineages by hand. A lineage book requests a life story for
 every member that has none yet, so it can be expensive: the cloud budget guard
 applies (``[cloud] budget_usd``, ``[books] budget_tokens``).
@@ -93,9 +95,28 @@ def material(members: list[dict]) -> str:
     return "\n".join(L)
 
 
+def selected(mini: dict, surnames: list[str] | None, n_min: int) -> list[str]:
+    """The lineages that get a book, in book order (see the module docstring)."""
+    if surnames:                                    # --surname: by hand, any size
+        return directory.big_lineages(mini, 0, surnames)
+    mode = cfg("books", "lineages", "focus")
+    if isinstance(mode, (list, tuple)):             # an explicit list from the config
+        return directory.big_lineages(mini, 0, [str(x) for x in mode])
+    focus = directory.focus_surnames()
+    if str(mode).strip().lower() == "all":
+        names = directory.big_lineages(mini, n_min)
+        rank = {f.casefold(): i for i, f in enumerate(focus)}
+        return sorted(names, key=lambda s: rank.get(s.casefold(), len(rank)))
+    if str(mode).strip().lower() != "focus":
+        raise directory.BooksError(
+            f'[books] lineages = {mode!r}: expected "focus", "all" or a list of surnames')
+    return directory.big_lineages(mini, n_min, focus or None)
+
+
 def build(conn: sqlite3.Connection, surnames: list[str] | None = None,
           min_persons: int | None = None, progress=print, client=None,
-          ged: Path | None = None, out: Path | None = None, lang: str | None = None) -> list[Path]:
+          ged: Path | None = None, out: Path | None = None, lang: str | None = None,
+          keep: bool | None = None) -> list[Path]:
     """Build the lineage books; returns the PDFs."""
     out = Path(out) if out else OUT
     lang = lang or labels.language()
@@ -104,18 +125,18 @@ def build(conn: sqlite3.Connection, surnames: list[str] | None = None,
     mini = directory.load(ged, out, lang, charts=True)
     by_id = {p["id"]: p for p in mini["persons"]}
     n_min = int(min_persons if min_persons is not None else cfg("books", "min_persons", 10))
-    want = surnames or directory.focus_surnames() or None
+    chosen = selected(mini, surnames, n_min)
     typ = render.install_template(TEMPLATE, out)
     booked = {e["gid"] for e in person_books.load_manifest(out).values()}
     pdfs = []
-    for surname in directory.big_lineages(mini, 0 if surnames else n_min, want):
+    for surname in chosen:
         ids = directory.lineage_ids(mini, surname)
         seq = order(mini, surname, ids)
         members = [by_id[i] for _, i in seq]
         bios = biography.write(conn, members, by_id, progress=lambda m: progress("  " + m),
-                               client=client, lang=lang)
+                               client=client, lang=lang, keep=keep)
         prologue = biography.write_lineage(conn, surname, material(members), client=client,
-                                           lang=lang)
+                                           lang=lang, keep=keep)
         gens: dict[int, list] = {}
         for g, i in seq:
             p = by_id[i]
@@ -154,6 +175,8 @@ def add_arguments(p) -> None:
     p.add_argument("--min-persons", type=int,
                    help="a lineage gets a book from this many bearers of the surname"
                         " (default [books] min_persons = 10)")
+    p.add_argument("--fresh", action="store_true",
+                   help="write life stories anew even with [books] keep_texts = true")
     p.add_argument("--ged", help="GEDCOM file; default: the output of `metrikon gedcom`")
     p.add_argument("--out", help="output folder; default data/export/books")
 
@@ -167,7 +190,8 @@ def cmd_lineage_books(args) -> int:
         pdfs = build(db.init(), surnames=args.surname, min_persons=args.min_persons,
                      progress=lambda m: print(m, flush=True),
                      ged=Path(args.ged) if args.ged else None,
-                     out=Path(args.out) if args.out else None)
+                     out=Path(args.out) if args.out else None,
+                     keep=False if getattr(args, "fresh", False) else None)
     except (biography.Disabled, render.RenderError, directory.BooksError) as exc:
         print(exc, file=sys.stderr)
         return 2

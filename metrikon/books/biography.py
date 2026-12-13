@@ -187,6 +187,28 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(SCHEMA)
 
 
+def keep_texts(keep: bool | None = None) -> bool:
+    """Reuse a stored life story even when its dossier, model or prompt changed
+    ([books] keep_texts). For texts the family has already read: they stay as
+    they are, and only persons without a text get one. ``keep`` (from
+    ``--fresh``) overrides the setting for one run."""
+    return bool(cfg("books", "keep_texts", False)) if keep is None else bool(keep)
+
+
+def _cached(conn: sqlite3.Connection, key: str, h: str, keep: bool) -> tuple[str, bool] | None:
+    """(text, stale) from the cache: the exact hash, or with ``keep`` any text
+    stored under the key (stale = written from an older dossier)."""
+    row = conn.execute("SELECT text FROM biography WHERE key = ? AND dossier_hash = ?",
+                       (key, h)).fetchone()
+    if row:
+        return row[0], False
+    if keep:
+        row = conn.execute("SELECT text FROM biography WHERE key = ?", (key,)).fetchone()
+        if row:
+            return row[0], True
+    return None
+
+
 def pid_of(gid: str) -> int:
     return int(str(gid).lstrip("I"))
 
@@ -397,10 +419,14 @@ def parse_sections(text: str, default_title: str = "") -> list[dict]:
 
 
 def write(conn: sqlite3.Connection, persons: list[dict], by_id: dict, progress=print,
-          workers: int | None = None, client=None, lang: str | None = None) -> dict:
+          workers: int | None = None, client=None, lang: str | None = None,
+          keep: bool | None = None) -> dict:
     """Life stories for ``persons`` (directory.load people), cached by dossier
-    hash. Returns {gid: (text, used documents)}. Stops sending new requests
-    when the cloud budget is exhausted (what is done stays cached)."""
+    hash (or, with :func:`keep_texts`, by person). Returns {gid: (text, used
+    documents)}. Stops sending new requests when the cloud budget is exhausted
+    (what is done stays cached)."""
+    keep = keep_texts(keep)
+    stale = 0
     c = _client(client)
     ensure_schema(conn)
     model = model_name(c)
@@ -414,13 +440,16 @@ def write(conn: sqlite3.Connection, persons: list[dict], by_id: dict, progress=p
         d, used = dossier(conn, p, by_id)
         h = _hash(model, PROMPT, json.dumps(ANSWER_SCHEMA), lang, archive, setting, context, d)
         key = person_key(conn, p["id"])
-        row = conn.execute("SELECT text FROM biography WHERE key = ? AND dossier_hash = ?",
-                           (key, h)).fetchone()
-        if row:
-            out[p["id"]] = (row[0], used)
+        hit = _cached(conn, key, h, keep)
+        if hit:
+            out[p["id"]] = (hit[0], used)
+            stale += hit[1]
             continue
         words = target_words(n_documents(conn, p["id"]))
         jobs.append((p, d, h, key, used, words))
+    if stale:
+        progress(f"  kept {stale} life stories written from an older dossier"
+                 " ([books] keep_texts; --fresh writes them anew)")
     if not jobs:
         return out
     require_model(c)
@@ -464,7 +493,7 @@ def write(conn: sqlite3.Connection, persons: list[dict], by_id: dict, progress=p
 
 
 def write_lineage(conn: sqlite3.Connection, surname: str, material: str, words: int = 1200,
-                  client=None, lang: str | None = None) -> str | None:
+                  client=None, lang: str | None = None, keep: bool | None = None) -> str | None:
     """Prologue of a lineage book; cached in ``biography`` under 'lineage:<surname>'."""
     c = _client(client)
     ensure_schema(conn)
@@ -474,10 +503,9 @@ def write_lineage(conn: sqlite3.Connection, surname: str, material: str, words: 
     setting, context = _setting(), _context()
     key = f"lineage:{surname}"
     h = _hash(model, LINEAGE_PROMPT, lang, archive, setting, context, str(words), material)
-    row = conn.execute("SELECT text FROM biography WHERE key = ? AND dossier_hash = ?",
-                       (key, h)).fetchone()
-    if row:
-        return row[0]
+    hit = _cached(conn, key, h, keep_texts(keep))
+    if hit:
+        return hit[0]
     require_model(c)
     prompt = LINEAGE_PROMPT.format(surname=surname, archive=archive, setting=setting,
                                    language=_language(lang), context=context, words=words,
