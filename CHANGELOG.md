@@ -1,0 +1,61 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Projects: `metrikon init [FOLDER] [--name] [--languages] [--target-language]` creates a project folder (`metrikon.toml`, `config/router.toml`, `.gitignore`, `data/archive.db`), never overwriting what exists. Commands find the project by looking for `metrikon.toml` upwards from the current folder; `metrikon -C FOLDER` selects one from anywhere. Model weights and the HTR/Kraken virtualenvs are shared between projects in `METRIKON_TOOLS` (default `~/.local/share/metrikon`).
+- `metrikon add PATH...` takes folders, zips (also nested), PDFs and images (JPEG, PNG, TIFF, WebP, JPEG 2000); images of one folder form one document (`--images per-file` for one each); `--dry-run` and `--limit`. Sources are pluggable (`metrikon.sources.register`).
+- `metrikon status` shows what is done and what is left per stage, which tools a stage is waiting for, and the open review cards.
+- `metrikon run [--until STAGE] [--only STAGES] [--dry-run] [--queue-heavy]` runs every stage that has work left and its tools present, then fills the review queue. Stages are data (`metrikon.pipeline.register`), so extensions can add their own.
+- `metrikon doctor [-v]` checks Python packages, external tools, models, configuration and the database, with a hint for every missing piece.
+- `python -m metrikon` works as the `metrikon` command.
+- Documentary books rendered with Typst: `person-books` and `lineage-books` (a life story written by a language model from the archive only, family charts, chronology, documents with translations, sources), `directory` (small books of people, families and events) and `album` (scan, transcription and translation side by side). Labels in English and Ukrainian. Books, dossiers and caches stay in `data/`; Gramps Web records they create are private unless configured otherwise.
+- `gaps`: an archive research plan from the gaps in the genealogy (missing parents, dates and records, and the archive that would hold each), and `gramps-extras` to turn it into private research tasks in Gramps Web.
+- `known`: people and links known from family testimony, exported to GEDCOM with a "Family testimony" source.
+- `doctor` reports typst and Graphviz for the books.
+- Copies of added PDFs are kept in `data/originals/` (`[ingest] keep_originals`), and the Gramps media export uses them, so a project no longer depends on the source zip staying where it was.
+- Documentation site (MkDocs Material) with a quick start, the pipeline, a case study and a comparison with related tools; CI on Python 3.11 and 3.12; issue and pull-request templates; `CITATION.cff`; `CONTRIBUTING.md`.
+- End-to-end tests on the synthetic archive and tests for sources, projects and the pipeline.
+
+### Changed
+
+- Adding scans is idempotent: a document is identified by the SHA-256 of its content, and adding the same scans again (renamed or re-packed) changes nothing. `metrikon ingest ZIP` is kept as an alias of `add`.
+- `metrikon stitch --new` compares only documents never compared before; `run` uses it.
+- Relative `[paths]` resolve against the project folder; `models`, `venv_htr` and `venv_kraken` resolve against the shared tools folder. `METRIKON_PROJECT` and `METRIKON_TOOLS` join the existing overrides; `METRIKON_HOME` still works.
+
+### Fixed
+
+- Re-ingesting an archive no longer wipes segmentation, transcriptions and facts: the old `INSERT OR REPLACE` deleted the parent rows, and `ON DELETE CASCADE` took everything computed from them.
+- Re-running `assemble` no longer rebuilds sheets that are already stitched from the same passes (which wiped what was computed on them).
+- `gedcom` no longer fails with "no such table: document_year" when the `identity` stage has not run.
+
+## [0.1.0] - 2026-12-11
+
+Initial public release.
+
+### Added
+
+- Ingest: `metrikon ingest` unpacks PDFs (decodes legacy CP866/CP437 zip names), renders pages at native resolution and keeps the PDF's OCR layer as a weak signal.
+- Stitching: `stitch`, `assemble` and `apply` find sheets scanned in several overlapping passes (SIFT + RANSAC) and stitch them; uncertain pairs go to reviewers.
+- Duplicates: `dedup` finds the same sheet scanned twice.
+- Classification: `classify [--vlm]` detects script, language, print/handwriting and document type, with a cheap layer from text and layout plus an optional local VLM layer.
+- Form templates: `templates --verify` clusters printed forms by their ruling grid.
+- Segmentation: `segment` finds orientation and baselines with Kraken.
+- Ground truth: `gt`, `blocks` and `apply-human` create transcription cards with machine drafts, so reviewers correct instead of typing from scratch.
+- HTR: `htr`, `bench`, `finetune` and `confidence` provide per-line engine routing, benchmarking, LoRA fine-tuning and a second-opinion pass where engines disagree.
+- Text layers: `layers` adds normalised spelling and translation without overwriting the diplomatic transcription.
+- Facts and persons: `facts`, `persons` and `fact-cards` extract structured, line-grounded facts and person mentions with roles and relations.
+- Identity: `identity` resolves mentions to persons with name normalisation, rules, probabilistic linkage (Splink) and merge/split cards.
+- Export: `gedcom` writes GEDCOM 5.5.1 with sources, citations and scan media for Gramps and Gramps Web.
+- Search and chat: `search-index` and `ask` offer full-text search over all text layers and answers with citations to lines.
+- Review site: `queue`, `serve` and `invite` provide a multi-user web queue with invite links or a trusted reverse-proxy header.
+- Distribution: `job`, `worker` and `sync` let an always-on hub keep the data while a GPU or Apple-silicon worker pulls heavy jobs over SSH.
+
+[Unreleased]: https://github.com/kshchuk/metrikon/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/kshchuk/metrikon/releases/tag/v0.1.0
