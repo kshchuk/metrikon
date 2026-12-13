@@ -1346,6 +1346,11 @@ def main(argv=None) -> int:
     pm.add_argument("--prune-apply", action="store_true", help="actually remove it")
     pm.set_defaults(fn=cmd_models)
 
+    # ---- plugins (entry points "metrikon.plugins"), after every built-in command so
+    # that a plugin taking a built-in name fails alone instead of breaking metrikon
+    from . import plugins
+    plugins.load(sub)
+
     args = p.parse_args(argv)
     return args.fn(args)
 

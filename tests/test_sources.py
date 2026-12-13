@@ -864,7 +864,7 @@ LETTER = "letters/letter-manuscript"
 
 def _clean_env(tools: Path) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("METRIKON_")}
-    env.update(METRIKON_TOOLS=str(tools),
+    env.update(METRIKON_TOOLS=str(tools), METRIKON_NO_PLUGINS="1",
                PYTHONPATH=str(REPO) + os.pathsep + env.get("PYTHONPATH", ""),
                PYTHONWARNINGS="ignore", PYTHONIOENCODING="utf-8")
     return env

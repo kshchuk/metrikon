@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Plugins: packages with an entry point in the `metrikon.plugins` group are loaded by every `metrikon` command. Their `register(subparsers)` is called once per process and adds commands, pipeline stages (`metrikon.pipeline.register`) and tool checks (`metrikon.pipeline.NEEDS`), so `metrikon status` and `metrikon run` include the plugin's stages. A plugin that fails to load prints one warning, is taken back and skipped; `metrikon doctor` lists every plugin with its state; `METRIKON_NO_PLUGINS=1` loads none. See the new Plugins page of the documentation.
+
 ## [0.2.0] - 2026-12-13
 
 ### Added
