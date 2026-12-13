@@ -657,6 +657,33 @@ def check_books() -> Result:
                   extra)
 
 
+def _plugins() -> tuple[list, bool, int]:
+    """(loaded plugins, disabled by the environment, entry points installed)."""
+    from . import plugins
+    return plugins.load(), plugins.disabled(), len(plugins.installed())
+
+
+def check_plugins() -> list[Result]:
+    """One row per plugin (entry points ``metrikon.plugins``): loaded or why not."""
+    loaded, off, n = _plugins()
+    if off:
+        return [Result(SKIP, "plugins", f"disabled by METRIKON_NO_PLUGINS ({n} installed)",
+                       "unset METRIKON_NO_PLUGINS to load them")]
+    if not loaded:
+        return [Result(SKIP, "plugins", "none installed")]
+    from .plugins import describe
+    out = []
+    for pl in loaded:
+        if pl.ok:
+            out.append(Result(OK, f"plugin {pl.name}", describe(pl)))
+        else:
+            fix = (f"fix or uninstall {pl.dist.split()[0]}" if pl.dist
+                   else "fix or uninstall the package that provides it")
+            out.append(Result(WARN, f"plugin {pl.name}", describe(pl),
+                              f"{fix}; run with -v for the traceback", pl.trace))
+    return out
+
+
 # (label, function, is_core, needs_config)
 CHECKS: list[tuple[str, Callable[[], Result | list[Result]], bool, bool]] = [
     ("python", check_python, True, False),
@@ -675,6 +702,7 @@ CHECKS: list[tuple[str, Callable[[], Result | list[Result]], bool, bool]] = [
     ("remote llm", check_remote_llm, False, True),
     ("docker", check_docker, False, True),
     ("books", check_books, False, True),
+    ("plugins", check_plugins, False, False),
 ]
 
 

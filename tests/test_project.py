@@ -36,6 +36,7 @@ ENV_VARS = ("METRIKON_PROJECT", "METRIKON_HOME", "METRIKON_CONFIG", "METRIKON_DA
 
 def clean_env(tools: Path | None, **extra: str) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("METRIKON_")}
+    env["METRIKON_NO_PLUGINS"] = "1"            # plugins installed here change nothing
     if tools is not None:
         tools.mkdir(parents=True, exist_ok=True)
         env["METRIKON_TOOLS"] = str(tools)

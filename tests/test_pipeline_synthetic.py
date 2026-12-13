@@ -50,6 +50,7 @@ def _env(root: Path) -> dict[str, str]:
         "# test config: no network lookups, nothing archive-specific\n"
         "[places]\ngeocode = false\n", encoding="utf-8")
     env.update(
+        METRIKON_NO_PLUGINS="1",               # plugins installed here change nothing
         METRIKON_HOME=str(root / "home"),      # empty: no gazetteer, no source zips
         METRIKON_DATA=str(root / "data"),
         METRIKON_DB=str(root / "archive.db"),
