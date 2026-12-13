@@ -69,6 +69,10 @@ url = ""                             # e.g. "https://tree.example.org"
 # folder name when moving a tree published by another setup, or every media
 # object is added a second time.
 media_subdir = "metrikon"
+# Source attribute that ties a blog post to its person book; a post with the
+# same attribute and person is replaced on republishing. Keep the old name
+# when moving a tree published by another setup.
+book_attr = "metrikon-book"
 
 [identity]
 name_language = "uk"
@@ -93,7 +97,11 @@ budget_tokens = 0                    # stop after this many tokens; 0 = no guard
 keep_texts = false                   # reuse stored life stories even when the dossier,
                                      # model or prompt changed (texts the family has
                                      # read stay as they are; --fresh writes anew)
-publish = false                      # attach books in Gramps Web (as private records)
+publish = false                      # attach books in Gramps Web (see private below)
+private = true                       # book posts and PDFs in Gramps Web are private:
+                                     # hidden from guests and from members without the
+                                     # right to see private records. false only with
+                                     # the consent of the family
 typst = "typst"
 dot = "dot"
 setting = ""                         # where the story happens; "" = [gedcom] home_place

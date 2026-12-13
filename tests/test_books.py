@@ -426,3 +426,35 @@ def test_media_subdir_from_config(conf):
         conf()
         importlib.reload(gramps_media)
     assert gramps_media.SUB == "metrikon"
+
+
+def test_book_posts_attribute_and_privacy(world, conf, monkeypatch, tmp_path):
+    """Book posts are private and tagged metrikon-book by default; a tree moved
+    from an earlier setup keeps that setup's attribute, and an owner may make
+    the books visible to guests."""
+    from metrikon import gramps_extras, gramps_media
+    conn, ged, out, _mini = world
+
+    def fake_pdf(typ, out_pdf=None, inputs=None, root=None):
+        Path(out_pdf).write_bytes(b"%PDF-1.7 fake")
+        return Path(out_pdf)
+    monkeypatch.setattr(render, "compile_pdf", fake_pdf)
+    monkeypatch.setattr(render, "dot_svg", lambda *a, **k: None)
+    monkeypatch.setattr(gramps_media, "OUT", tmp_path / "gramps-media")
+    t = labels.table("en")
+
+    person_books.queue(conn, progress=lambda *_: None, client=FakeCloud(), ged=ged, out=out,
+                       lang="en", min_docs=3, data_root=out / "no-scans")
+    (entry,) = person_books.load_manifest(out).values()
+    assert entry["private"] is True and entry["attr"] == "metrikon-book"
+    (post,) = [p for p in gramps_extras.books(t, out) if p.get("attrs")]
+    assert post["attrs"] == [["metrikon-book", entry["key"]]]
+    assert post["private"] is True and post["media"][0]["private"] is True
+
+    conf(gramps={"book_attr": "oldtree-book"}, books={"private": False})
+    assert gramps_media.book_attr() == "oldtree-book" and not gramps_media.books_private()
+    person_books.queue(conn, progress=lambda *_: None, client=FakeCloud(), ged=ged, out=out,
+                       lang="en", min_docs=3, data_root=out / "no-scans", keep=False)
+    (post,) = [p for p in gramps_extras.books(t, out) if p.get("attrs")]
+    assert post["attrs"][0][0] == "oldtree-book"
+    assert post["private"] is False and post["media"][0]["private"] is False

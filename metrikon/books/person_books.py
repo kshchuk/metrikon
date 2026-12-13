@@ -248,6 +248,7 @@ def queue(conn: sqlite3.Connection, limit: int | None = None, only: str | None =
           min_docs: int | None = None, data_root: Path | None = None,
           keep: bool | None = None) -> int:
     """Build (and optionally publish) the books whose dossier changed; returns how many."""
+    from .. import gramps_media
     out = Path(out) if out else OUT
     lang = lang or labels.language()
     t = labels.table(lang)
@@ -279,7 +280,7 @@ def queue(conn: sqlite3.Connection, limit: int | None = None, only: str | None =
             title += f", {p['life']}"
         entry = {"key": key, "gid": p["id"], "name": p["short"], "hash": h, "pdf": pdf.name,
                  "media": media_path(man.get(key), pdf.name), "title": title,
-                 "private": True,
+                 "private": gramps_media.books_private(), "attr": gramps_media.book_attr(),
                  "text": (intro[:700] + ("…" if len(intro) > 700 else ""))
                          + "\n\n" + t["post_text"].format(n=n)}
         if publish_to_gramps:
@@ -290,7 +291,8 @@ def queue(conn: sqlite3.Connection, limit: int | None = None, only: str | None =
         done += 1
         progress(f"{p['short']}: {n} documents, {len(bio[0].split())} words, "
                  f"{pdf.stat().st_size // 1024} KB, {time.time() - t0:.0f} s"
-                 + (" -> published (private)" if publish_to_gramps else ""))
+                 + ((" -> published (private)" if entry["private"] else " -> published")
+                    if publish_to_gramps else ""))
     return done
 
 
@@ -327,5 +329,8 @@ def cmd_person_books(args) -> int:
     except (biography.Disabled, render.RenderError, directory.BooksError) as exc:
         print(exc, file=sys.stderr)
         return 2
+    from .. import gramps_media
+    if not gramps_media.books_private():
+        print("note:", gramps_media.PUBLIC_BOOKS_WARNING)
     print(f"new books: {n}. They describe real people: keep them private.")
     return 0
