@@ -86,6 +86,10 @@ MIGRATIONS = [
     ("compute_job", "priority", "INTEGER NOT NULL DEFAULT 0"),
     # Model draft rejected by the consistency check (for norm-check cards).
     ("line_norm", "draft", "TEXT"),
+    # metrikon 0.2: documents come from any source, not only a zip of PDFs.
+    ("document", "source", "TEXT"),
+    ("document", "kind", "TEXT NOT NULL DEFAULT 'pdf'"),
+    ("document", "added_at", "TEXT"),
 ]
 
 

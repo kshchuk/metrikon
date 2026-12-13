@@ -41,6 +41,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .config import cfg, path as cfg_path
+from .config import CODE
 from .db import DATA, ROOT, connect
 
 # A host NAME, not an address: a home ISP changes the IP, and a DNS name is
@@ -550,12 +551,14 @@ def pull_code(progress=print) -> bool:
     for item in CODE_ITEMS:
         is_dir = item not in CODE_FILES
         src = f"{HUB}:{HUB_DIR}/{item}" + ("/" if is_dir else "")
-        dst = str(ROOT / item) + ("/" if is_dir else "")
+        # The routing table and gazetteer belong to the project; the rest is code.
+        base = ROOT if item == "config" else CODE
+        dst = str(base / item) + ("/" if is_dir else "")
         args = ["rsync", "-a", "-i", "--exclude", "__pycache__",
                 "-e", "ssh -o BatchMode=yes -o ConnectTimeout=20"]
         if is_dir:
             args.append("--delete")
-            (ROOT / item).mkdir(exist_ok=True)
+            (base / item).mkdir(exist_ok=True)
         r = subprocess.run(args + [src, dst], capture_output=True, text=True)
         if r.returncode not in (0, 23):        # 23: the file does not exist on the hub yet
             raise RuntimeError(f"code {item}: {r.stderr[-300:]}")

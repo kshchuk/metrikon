@@ -1,6 +1,6 @@
-"""Stages 0–1: zip → SQLite + page images.
+"""Stages 0–1: sources (folders, PDFs, images, zips) → SQLite + page images.
 
-Two decisions are fixed here, and both are easy to get wrong:
+Three decisions are fixed here, and all are easy to get wrong:
 
 1. File names inside a zip written by Windows tools are stored in a legacy
    code page (CP866 for Cyrillic, CP852/CP437 elsewhere) without the UTF-8
@@ -13,22 +13,35 @@ Two decisions are fixed here, and both are easy to get wrong:
    the scan, so we render the composite, but at the native resolution of the
    embedded images, so as not to add yet another resampling on top of an
    already lossy one. ``[ingest] render_dpi`` overrides this.
+
+3. Adding is idempotent and never destructive. A document is recognised by
+   the SHA-256 of its content, so adding the same scans again (under any
+   name, in any zip) is a no-op. Rows are only ever INSERTed: an earlier
+   version used INSERT OR REPLACE, which with ``ON DELETE CASCADE`` silently
+   deleted segmentation, transcriptions and facts of every re-ingested sheet.
+   A different file whose name collides with an existing document gets a
+   numbered id instead.
 """
 from __future__ import annotations
 
-import hashlib
+import io
 import re
 import sqlite3
 import zipfile
+from collections.abc import Iterable
 from pathlib import Path
 
-import fitz
+import pymupdf as fitz
 
 from .config import cfg
 from .db import DATA
+from .sources import SourceDoc, decode_zip_name, iter_docs
 from .translit import slug
 
 YEAR_RE = re.compile(r"\b(\d{4})\b")
+# Images without a usable resolution tag (cameras write 72) are assumed to be
+# scans at this resolution. It is informational: no stage scales by it.
+ASSUMED_DPI = 300
 
 
 def _manuscript_re() -> re.Pattern | None:
@@ -51,16 +64,8 @@ def _year_hint(stem: str) -> int | None:
 
 
 def decode_member(info: zipfile.ZipInfo) -> str:
-    """Zip member name; legacy code page unless the UTF-8 flag (0x800) is set."""
-    if info.flag_bits & 0x800:
-        return info.filename
-    enc = cfg("ingest", "zip_encoding") or "cp437"
-    try:
-        # zipfile has already decoded the raw bytes as CP437; undo that and
-        # decode them with the code page the archiver actually used.
-        return info.filename.encode("cp437").decode(enc)
-    except (UnicodeDecodeError, UnicodeEncodeError, LookupError):
-        return info.filename
+    """Zip member name, decoded with ``[ingest] zip_encoding`` (see sources)."""
+    return decode_zip_name(info, cfg("ingest", "zip_encoding") or "cp437")
 
 
 def native_dpi(page: fitz.Page) -> tuple[int, int]:
@@ -76,7 +81,7 @@ def native_dpi(page: fitz.Page) -> tuple[int, int]:
     for im in images:
         try:
             info = doc.extract_image(im[0])
-        except Exception:
+        except Exception:  # noqa: BLE001,S112 - a damaged embedded image is just skipped
             continue
         best_px = max(best_px, info["width"] * info["height"])
     page_area_pt = page.rect.width * page.rect.height
@@ -90,98 +95,165 @@ def native_dpi(page: fitz.Page) -> tuple[int, int]:
 
 
 def doc_id_for(folder: str, filename: str) -> str:
-    stem = Path(filename).stem
+    stem = Path(filename).stem if Path(filename).suffix else filename
     return f"{slug(folder)}/{slug(stem)}"
 
 
-def ingest(zip_path: Path, conn: sqlite3.Connection, limit: int | None = None) -> dict:
-    pages_dir = DATA / "pages"
-    pages_dir.mkdir(parents=True, exist_ok=True)
-    manuscript_re = _manuscript_re()
-    forced_dpi = int(cfg("ingest", "render_dpi") or 0)
+def _free_id(conn: sqlite3.Connection, base: str) -> str:
+    """``base``, or ``base-2``, ``base-3``… if a different document holds it."""
+    taken = {r[0] for r in conn.execute(
+        "SELECT id FROM document WHERE id = ? OR id LIKE ?", (base, base + "-%"))}
+    if base not in taken:
+        return base
+    n = 2
+    while f"{base}-{n}" in taken:
+        n += 1
+    return f"{base}-{n}"
 
-    zf = zipfile.ZipFile(zip_path)
-    members = [i for i in zf.infolist() if not i.is_dir()
-               and decode_member(i).lower().endswith(".pdf")]
-    members.sort(key=decode_member)
-    if limit:
-        members = members[:limit]
 
-    seen_ids: dict[str, int] = {}
-    stats = {"documents": 0, "passes": 0, "skipped": []}
+# ------------------------------------------------------------- page writers
 
-    for info in members:
-        name = decode_member(info)
-        parts = name.split("/")
-        folder = parts[-2] if len(parts) >= 2 else "root"
-        filename = parts[-1]
-
-        base = doc_id_for(folder, filename)
-        # Slug collisions (e.g. 'Register' and 'Register_1') get a suffix.
-        if base in seen_ids:
-            seen_ids[base] += 1
-            doc_id = f"{base}-{seen_ids[base]}"
-        else:
-            seen_ids[base] = 0
-            doc_id = base
-
-        raw = zf.read(info.filename)
-        sha = hashlib.sha256(raw).hexdigest()
-
-        try:
-            pdf = fitz.open(stream=raw, filetype="pdf")
-        except Exception as exc:
-            stats["skipped"].append((name, str(exc)))
-            continue
-
-        conn.execute(
-            "INSERT OR REPLACE INTO document "
-            "(id, folder, filename, zip_member, year_hint, is_manuscript_hint,"
-            " n_pdf_pages, sha256, bytes) VALUES (?,?,?,?,?,?,?,?,?)",
-            (doc_id, folder, filename, info.filename,
-             _year_hint(Path(filename).stem),
-             1 if manuscript_re and manuscript_re.search(filename) else 0,
-             pdf.page_count, sha, len(raw)),
-        )
-
-        out_dir = pages_dir / doc_id
-        out_dir.mkdir(parents=True, exist_ok=True)
-
+def _pdf_pages(raw: bytes, forced_dpi: int):
+    """Per page: (bytes, ext, width, height, dpi, quality, n_layers, legacy_text)."""
+    pdf = fitz.open(stream=raw, filetype="pdf")
+    try:
         for pno in range(pdf.page_count):
             page = pdf[pno]
             dpi, n_layers = native_dpi(page)
             if forced_dpi:
                 dpi = forced_dpi
             pix = page.get_pixmap(dpi=dpi)
-            rel = f"pages/{doc_id}/{pno:03d}.png"
-            pix.save(DATA / rel)
-
             # Source-quality label: several image layers mean an MRC composite.
             quality = f"{'mrc' if n_layers > 1 else 'pdf'}-{dpi}"
+            yield (pix.tobytes("png"), ".png", pix.width, pix.height, dpi, quality,
+                   n_layers, page.get_text().strip() or None)
+    finally:
+        pdf.close()
+
+
+def _image_pages(raw: bytes):
+    """One image file -> pages. JPEG/PNG/WebP are kept byte for byte (no
+    second lossy round); TIFF frames, other formats and photos that carry an
+    EXIF rotation are stored as PNG, upright."""
+    from PIL import Image, ImageOps, ImageSequence
+    im = Image.open(io.BytesIO(raw))
+    dpi_tag = im.info.get("dpi")
+    try:
+        dpi = round(float(dpi_tag[0])) if dpi_tag and float(dpi_tag[0]) >= 100 else ASSUMED_DPI
+    except (TypeError, ValueError):
+        dpi = ASSUMED_DPI
+    rotated = im.getexif().get(0x0112, 1) not in (None, 1)
+    keep = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
+    if im.format in keep and getattr(im, "n_frames", 1) == 1 and not rotated:
+        yield raw, keep[im.format], im.width, im.height, dpi, f"img-{dpi}", None, None
+        return
+    for frame in ImageSequence.Iterator(im):
+        fr = ImageOps.exif_transpose(frame.copy())
+        if fr.mode not in ("RGB", "L"):
+            fr = fr.convert("RGB")
+        buf = io.BytesIO()
+        fr.save(buf, format="PNG")
+        yield buf.getvalue(), ".png", fr.width, fr.height, dpi, f"img-{dpi}", None, None
+
+
+# ------------------------------------------------------------------- adding
+
+def add_document(conn: sqlite3.Connection, src: SourceDoc, *,
+                 manuscript_re: re.Pattern | None = None, forced_dpi: int = 0,
+                 keep_originals: bool = True) -> tuple[str, str | None, int]:
+    """Add one source document. Returns (outcome, document id, passes), where
+    outcome is 'added', 'known' (the same content is already present), 'empty'
+    or 'unreadable: <reason>'."""
+    sha = src.sha256()
+    known = conn.execute("SELECT id FROM document WHERE sha256 = ?", (sha,)).fetchone()
+    if known:
+        return "known", known[0], 0
+
+    raw = src.read() if src.kind == "pdf" else None
+    try:
+        if src.kind == "pdf":
+            pages = list(_pdf_pages(raw, forced_dpi))
+        else:
+            pages = [pg for _, load in src.pages for pg in _image_pages(load())]
+    except Exception as exc:  # noqa: BLE001 - one broken file must not stop the batch
+        return f"unreadable: {exc}", None, 0
+    if not pages:
+        return "empty", None, 0
+
+    doc_id = _free_id(conn, doc_id_for(src.folder, src.filename))
+    out_dir = DATA / "pages" / doc_id
+    out_dir.mkdir(parents=True, exist_ok=True)
+    n_bytes = len(raw) if raw is not None else sum(len(load()) for _, load in src.pages)
+    stem = Path(src.filename).stem if src.kind == "pdf" else src.filename
+    with conn:                                    # one transaction per document
+        conn.execute(
+            "INSERT INTO document (id, folder, filename, zip_member, year_hint,"
+            " is_manuscript_hint, n_pdf_pages, sha256, bytes, source, kind)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            (doc_id, src.folder, src.filename, src.member, _year_hint(stem),
+             1 if manuscript_re and manuscript_re.search(src.filename) else 0,
+             len(pages), sha, n_bytes, src.origin, src.kind))
+        for pno, (data, ext, w, h, dpi, quality, n_layers, legacy) in enumerate(pages):
+            rel = f"pages/{doc_id}/{pno:03d}{ext}"
+            (DATA / rel).write_bytes(data)
             pass_id = f"{doc_id}/{pno:03d}"
             conn.execute(
-                "INSERT OR REPLACE INTO scan_pass "
-                "(id, document_id, pdf_page, width, height, dpi, image_path,"
-                " n_mrc_layers, quality, legacy_text) VALUES (?,?,?,?,?,?,?,?,?,?)",
-                (pass_id, doc_id, pno, pix.width, pix.height, dpi, rel,
-                 n_layers, quality, page.get_text().strip() or None),
-            )
-
+                "INSERT INTO scan_pass (id, document_id, pdf_page, width, height, dpi,"
+                " image_path, n_mrc_layers, quality, legacy_text)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (pass_id, doc_id, pno, w, h, dpi, rel, n_layers, quality, legacy))
             # For now every pass is a sheet of its own. The stitch stage revisits this.
-            sheet_id = pass_id
             conn.execute(
-                "INSERT OR REPLACE INTO sheet (id, document_id, ordinal, image_path,"
-                " stitch_state) VALUES (?,?,?,?,'single')",
-                (sheet_id, doc_id, pno, rel),
-            )
-            conn.execute(
-                "INSERT OR REPLACE INTO sheet_pass (sheet_id, scan_pass_id) VALUES (?,?)",
-                (sheet_id, pass_id),
-            )
-            stats["passes"] += 1
+                "INSERT INTO sheet (id, document_id, ordinal, image_path, stitch_state)"
+                " VALUES (?,?,?,?,'single')", (pass_id, doc_id, pno, rel))
+            conn.execute("INSERT INTO sheet_pass (sheet_id, scan_pass_id) VALUES (?,?)",
+                         (pass_id, pass_id))
+    if keep_originals and raw is not None:
+        # The project stays self-contained: Gramps media and re-renders do not
+        # depend on the original zip or folder still being where it was.
+        orig = DATA / "originals" / f"{doc_id}.pdf"
+        orig.parent.mkdir(parents=True, exist_ok=True)
+        orig.write_bytes(raw)
+    return "added", doc_id, len(pages)
 
-        pdf.close()
-        stats["documents"] += 1
-        conn.commit()
 
+def add(specs: Iterable[str | Path], conn: sqlite3.Connection, *, limit: int | None = None,
+        images: str = "per-folder", dry_run: bool = False, progress=None) -> dict:
+    """Add every document found in ``specs`` (folders, zips, PDFs, images)."""
+    manuscript_re = _manuscript_re()
+    forced_dpi = int(cfg("ingest", "render_dpi") or 0)
+    keep = bool(cfg("ingest", "keep_originals", True))
+    stats: dict = {"documents": 0, "passes": 0, "known": 0, "skipped": [], "added": []}
+    docs = iter_docs([str(s) for s in specs], images=images,
+                     zip_encoding=cfg("ingest", "zip_encoding") or "cp437")
+    for n, src in enumerate(docs):
+        if limit is not None and n >= limit:
+            break
+        name = f"{src.origin}:{src.member}"
+        if dry_run:
+            hit = conn.execute("SELECT id FROM document WHERE sha256 = ?",
+                               (src.sha256(),)).fetchone()
+            if hit:
+                stats["known"] += 1
+            else:
+                stats["documents"] += 1
+                stats["added"].append(doc_id_for(src.folder, src.filename))
+            continue
+        outcome, doc_id, n_pass = add_document(conn, src, manuscript_re=manuscript_re,
+                                               forced_dpi=forced_dpi, keep_originals=keep)
+        if outcome == "added":
+            stats["documents"] += 1
+            stats["passes"] += n_pass
+            stats["added"].append(doc_id)
+        elif outcome == "known":
+            stats["known"] += 1
+        else:
+            stats["skipped"].append((name, outcome))
+        if progress:
+            progress(f"{outcome.split(':')[0]:<10} {doc_id or name}")
     return stats
+
+
+def ingest(zip_path: Path, conn: sqlite3.Connection, limit: int | None = None) -> dict:
+    """metrikon 0.1 entry point: one zip of PDFs. Now simply :func:`add`."""
+    return add([zip_path], conn, limit=limit)

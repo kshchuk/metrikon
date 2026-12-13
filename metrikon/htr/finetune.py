@@ -49,14 +49,15 @@ import sqlite3
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
+# The package's own checkout: config.py is loaded from here by path.
+CODE = Path(__file__).resolve().parents[2]
 
 
 def _load_config():
     """metrikon/config.py by file path (see hf_worker._load_config)."""
     import importlib.util
     spec = importlib.util.spec_from_file_location(
-        "_metrikon_config", ROOT / "metrikon" / "config.py")
+        "_metrikon_config", CODE / "metrikon" / "config.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
@@ -675,13 +676,13 @@ def split_for_sweep(train: list[dict], seed: int, share: float = 0.2):
 
 def out_dir_for(out: str) -> Path:
     """--out: a bare name → <models>/ft/<name>; a relative path → under the
-    repository root; an absolute path → as is."""
+    project folder; an absolute path → as is."""
     p = Path(out).expanduser()
     if p.is_absolute():
         return p
     if len(p.parts) == 1:
         return FT / p
-    return ROOT / p
+    return _CONFIG.ROOT / p
 
 
 def main() -> int:
