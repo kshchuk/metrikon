@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-14
+
 ### Added
 
 - Plugins: packages with an entry point in the `metrikon.plugins` group are loaded by every `metrikon` command. Their `register(subparsers)` is called once per process and adds commands, pipeline stages (`metrikon.pipeline.register`) and tool checks (`metrikon.pipeline.NEEDS`), so `metrikon status` and `metrikon run` include the plugin's stages. A plugin that fails to load prints one warning, is taken back and skipped; `metrikon doctor` lists every plugin with its state; `METRIKON_NO_PLUGINS=1` loads none. See the new Plugins page of the documentation.
@@ -67,6 +69,7 @@ Initial public release.
 - Review site: `queue`, `serve` and `invite` provide a multi-user web queue with invite links or a trusted reverse-proxy header.
 - Distribution: `job`, `worker` and `sync` let an always-on hub keep the data while a GPU or Apple-silicon worker pulls heavy jobs over SSH.
 
-[Unreleased]: https://github.com/kshchuk/metrikon/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/kshchuk/metrikon/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/kshchuk/metrikon/releases/tag/v0.3.0
 [0.2.0]: https://github.com/kshchuk/metrikon/releases/tag/v0.2.0
 [0.1.0]: https://github.com/kshchuk/metrikon/releases/tag/v0.1.0
