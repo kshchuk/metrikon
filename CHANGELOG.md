@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
+### Added
+
+- `metrikon land`: the plots of a family, from the papers to a map. `land draft` groups the land facts of the archive into plots with their history and writes every doubt next to its step; people keep what they checked in `config/land.toml`, which no command changes; `land check` finds contradictions (somebody gives away a plot no earlier paper gave them); `land build` makes a private web page with the stories and old map sheets laid over the modern map, a table, GeoJSON and places for Gramps Web. Austrian, Polish, Prussian and Russian land measures; dates in EDTF; sheets that count longitude from Ferro, Paris, Warsaw or Pulkovo. What is drawn depends on how sure the place is, so a guess never looks like a point on the map.
+- `deploy/gramps-web/add_land.sh` writes plots and fields into Gramps Web as places: backup, rehearsal on a copy, then the write; places edited by people are left alone.
+- Agent skills in `skills/` and an `AGENTS.md`: step-by-step instructions, for an AI agent or a patient person, for the jobs that need judgement.
+- Design rules for new code in `CONTRIBUTING.md`.
+
+### Changed
+
+- `metrikon run` begins with a new stage, `apply`, and so applies what people decided since the last run; `status` shows what is waiting, and `identity` also runs when there are newer decisions about people.
+- Gramps Web: edits made by people are counted from the last full reload. Books, tasks or plots published in between no longer hide them, and `reimport.sh --extras-only` leaves alone the tasks and posts people wrote themselves.
+
+### Fixed
+
+- Repeating `segment`, `apply` or `sync` no longer wipes transcriptions, human ones included: only lines that moved or vanished, and sheets whose passes changed, are replaced.
+- Answers on duplicate cards take effect: the sharper scan stays with its text, the other is folded into it.
+- Pairing sheets of two documents no longer deletes an unrelated sheet.
+- `apply` no longer fails on decisions about sheets that were merged since.
+- Results of a worker no longer replace the lines of a sheet that a person turned during the job.
+- `metrikon.__version__` is the real version again (it had stayed at 0.1.0); the package takes its version from there.
+- The training page names the options of `finetune.py` that the `metrikon finetune` command does not have.
+
 ## [0.3.0] - 2026-12-14
 
 ### Added
@@ -69,7 +93,8 @@ Initial public release.
 - Review site: `queue`, `serve` and `invite` provide a multi-user web queue with invite links or a trusted reverse-proxy header.
 - Distribution: `job`, `worker` and `sync` let an always-on hub keep the data while a GPU or Apple-silicon worker pulls heavy jobs over SSH.
 
-[Unreleased]: https://github.com/kshchuk/metrikon/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/kshchuk/metrikon/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/kshchuk/metrikon/releases/tag/v0.4.0
 [0.3.0]: https://github.com/kshchuk/metrikon/releases/tag/v0.3.0
 [0.2.0]: https://github.com/kshchuk/metrikon/releases/tag/v0.2.0
 [0.1.0]: https://github.com/kshchuk/metrikon/releases/tag/v0.1.0

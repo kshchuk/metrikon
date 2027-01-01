@@ -1,6 +1,6 @@
 [project]
 name = "metrikon"
-version = "0.3.0"
+dynamic = ["version"]
 description = "Toolkit for digitising archival metrical books and family archives: scan stitching, handwritten text recognition, human review queue, identity resolution and export to Gramps Web."
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -41,6 +41,9 @@ metrikon = "metrikon.cli:main"
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.hatch.version]
+path = "metrikon/__init__.py"
+
 [tool.hatch.build.targets.wheel]
 packages = ["metrikon"]
 
@@ -51,7 +54,7 @@ packages = ["metrikon"]
 "config/places.example.csv" = "metrikon/skeleton/places.example.csv"
 
 [tool.pytest.ini_options]
-testpaths = ["tests"]
+testpaths = ["tests", "skills"]
 python_files = ["test_*.py"]
 
 [tool.ruff]
