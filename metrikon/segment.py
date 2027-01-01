@@ -277,6 +277,12 @@ def orient_all(conn: sqlite3.Connection, progress=None, limit: int | None = None
         tuple(only or ())).fetchall()
     human = {r["sheet_id"]: int(r["value"]) for r in conn.execute(
         "SELECT sheet_id, value FROM sheet_flag WHERE kind='rotate_cw' AND source='human'")}
+    for r in rows:
+        # A sheet glued anew keeps its id. The hub forgets the old lines then (drop_raw), but a
+        # worker only gets the new image: what it has from before the image came is not about it.
+        raw, image = raw_json(r["id"], 0), DATA / r["image_path"]
+        if raw.exists() and image.exists() and raw.stat().st_mtime < image.stat().st_ctime:
+            drop_raw(r["id"])
 
     # Pass 1: everything as scanned; gives the axis.
     first = [(rotated_image(r["id"], r["image_path"], 0), raw_json(r["id"], 0)) for r in rows]

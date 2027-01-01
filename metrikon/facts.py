@@ -579,6 +579,20 @@ def _label(field: str) -> str:
     return field
 
 
+def _asks(field: str, value: str) -> str:
+    """The question of a card about one value, without the number of its frame."""
+    return f"{_label(field)}: “{value}”"
+
+
+def asked_about(conn: sqlite3.Connection, sheet_id: str, question: dict) -> sqlite3.Row | None:
+    """The rejected value a person was asked about. Its words decide and not its number: after
+    `facts --redo` SQLite gives the numbers out again, to other values."""
+    rows = conn.execute("SELECT * FROM fact_rejected WHERE sheet_id = ? ORDER BY id <> ?, id",
+                        (sheet_id, question["rej"]))
+    return next((r for r in rows
+                 if question["label"].startswith(_asks(r["field"], r["value"]))), None)
+
+
 def build_check_cards(conn: sqlite3.Connection, progress=None) -> int:
     """"Is this on the sheet?" cards from rejected values, grouped by sheet.
 
@@ -593,12 +607,15 @@ def build_check_cards(conn: sqlite3.Connection, progress=None) -> int:
         "SELECT r.id, r.sheet_id, r.field, r.value, r.line_id, r.reason, l.ordinal"
         "  FROM fact_rejected r JOIN seg_line l ON l.id = r.line_id"
         " WHERE r.reason IN ('ground', 'type')"
-        "   AND NOT EXISTS (SELECT 1 FROM review_task t WHERE t.kind = 'fact-check'"
-        "        AND t.payload LIKE '%\"rej\": ' || r.id || ',%')"
         " ORDER BY r.sheet_id, l.ordinal").fetchall()
+    asked = {(target.rpartition("#")[0], q["label"].rpartition(" — frame ")[0])
+             for target, payload in conn.execute(
+                 "SELECT target, payload FROM review_task WHERE kind = 'fact-check'")
+             for q in json.loads(payload).get("fields") or []}
     by_sheet: dict[str, list] = {}
     for r in rows:
-        by_sheet.setdefault(r["sheet_id"], []).append(r)
+        if (r["sheet_id"], _asks(r["field"], r["value"])) not in asked:
+            by_sheet.setdefault(r["sheet_id"], []).append(r)
     created = 0
     for sid, items in by_sheet.items():
         sheet = conn.execute(
@@ -614,7 +631,7 @@ def build_check_cards(conn: sqlite3.Connection, progress=None) -> int:
             except Exception:
                 continue                      # the sheet image cannot be read
             fields = [{"name": f"r{x['id']}", "rej": x["id"],
-                       "label": f"{_label(x['field'])}: “{x['value']}” — frame {ids.index(x['line_id']) + 1}",
+                       "label": f"{_asks(x['field'], x['value'])} — frame {ids.index(x['line_id']) + 1}",
                        "value": "", "choices": CHECK_CHOICES} for x in part]
             payload = {
                 "question": "Is this really written on the sheet?",
@@ -634,7 +651,8 @@ def build_check_cards(conn: sqlite3.Connection, progress=None) -> int:
             cur = conn.execute(
                 "INSERT OR IGNORE INTO review_task (kind, target, payload, leverage)"
                 " VALUES ('fact-check', ?, ?, ?)",
-                (f"{sid}#{part[0]['id']}", json.dumps(payload, ensure_ascii=False), 40.0))
+                (f"{sid}#{text_hash(' '.join(q['label'] for q in fields))}",
+                 json.dumps(payload, ensure_ascii=False), 40.0))
             created += cur.rowcount
     conn.commit()
     if progress:
@@ -645,14 +663,14 @@ def build_check_cards(conn: sqlite3.Connection, progress=None) -> int:
 def apply_check_decisions(conn: sqlite3.Connection, task_id: int | None = None) -> int:
     """"yes" on a fact-check card — the value becomes a fact (grounded 1.0, a human decision)."""
     rows = conn.execute(
-        "SELECT t.payload, d.verdict, d.reviewer, d.note FROM review_task t"
+        "SELECT t.target, t.payload, d.verdict, d.reviewer, d.note FROM review_task t"
         "  JOIN review_decision d ON d.id = (SELECT x.id FROM review_decision x"
         "       WHERE x.task_id = t.id ORDER BY x.decided_at DESC, x.id DESC LIMIT 1)"
         " WHERE t.kind = 'fact-check' AND d.unsure = 0"
         + (" AND t.id = ?" if task_id is not None else ""),
         (task_id,) if task_id is not None else ()).fetchall()
     n = 0
-    for payload, verdict, reviewer, note in rows:
+    for target, payload, verdict, reviewer, note in rows:
         v = json.loads(verdict) if verdict else {}
         if not isinstance(v, dict):
             continue
@@ -670,7 +688,7 @@ def apply_check_decisions(conn: sqlite3.Connection, task_id: int | None = None) 
             fixed = fix_of.get(fl["name"]) if ans == "other" else None
             if ans != "yes" and not fixed:
                 continue
-            r = conn.execute("SELECT * FROM fact_rejected WHERE id = ?", (fl["rej"],)).fetchone()
+            r = asked_about(conn, target.rpartition("#")[0], fl)
             if r is None:
                 continue
             txt = conn.execute("SELECT text FROM line_text WHERE line_id = ?",

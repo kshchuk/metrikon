@@ -69,7 +69,7 @@ def export_changes(conn: sqlite3.Connection, since_decision: int, since_task: in
 
 def import_changes(conn: sqlite3.Connection, payload: dict) -> dict:
     """Merge the other side's changes and recompute derived state."""
-    from .apply import apply_class_decisions
+    from .apply import apply_check_cards, apply_class_decisions
 
     stats = {"tasks": 0, "decisions": 0}
     affected: dict[int, tuple[str, str]] = {}
@@ -116,6 +116,8 @@ def import_changes(conn: sqlite3.Connection, payload: dict) -> dict:
     if "orientation" in kinds:
         from .segment import apply_orientation_decisions
         apply_orientation_decisions(conn)
+    if kinds & {"norm-check", "fact-check"}:
+        apply_check_cards(conn)
     stats["kinds"] = sorted(kinds)
     return stats
 

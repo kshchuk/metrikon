@@ -19,7 +19,6 @@ Two subtleties where it is easy to go wrong:
 from __future__ import annotations
 
 import sqlite3
-from collections import defaultdict
 from collections.abc import Collection
 from pathlib import Path
 
@@ -31,55 +30,74 @@ from .segment import drop_raw
 from .stitch import detect_and_match
 
 MIN_INLIERS_FULL = 20
+# How much longer one side of a pass may come out than the opposite one when the pass is placed
+# through others: errors of a chain add up, and a flat sheet of paper has to stay one. The same
+# tolerance as for the scale of a pair in stitch.py.
+MAX_SIDE_RATIO = 1.25
+
+# Verdicts of people that make one sheet of two passes. A "duplicate" is not glued: dedup keeps
+# the sharper scan and folds the other one into it.
+ONE_SHEET = ("same_sheet", "same_manual")
 
 
-def _groups(conn: sqlite3.Connection, verdicts=("overlap",)) -> dict[str, list[list[str]]]:
-    """Connected components of passes that were recognised as one sheet."""
-    qs = ",".join("?" * len(verdicts))
-    # The operator's decision overrides automation in both directions: a pair
-    # that a human called different sheets is not glued even if detection now
-    # says otherwise. Without this check a re-run would silently override
-    # human decisions.
-    has_human = conn.execute(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name='human_pair'"
-    ).fetchone() is not None
-    extra = ""
-    if has_human:
-        extra = (" AND NOT EXISTS (SELECT 1 FROM human_pair h"
-                 "   WHERE h.pass_a = stitch_pair.pass_a"
-                 "     AND h.pass_b = stitch_pair.pass_b"
-                 "     AND h.verdict = 'different')")
-    rows = conn.execute(
-        f"SELECT document_id, pass_a, pass_b FROM stitch_pair"
-        f" WHERE verdict IN ({qs}){extra}", verdicts
-    ).fetchall()
+class PassGroups:
+    """Passes sorted into sheets by statements about pairs that may contradict each other.
 
-    parent: dict[str, str] = {}
+    The weightiest statement comes first: what it keeps apart no later one can join, not even
+    through a third pass, and what it joined stays together.
+    """
 
-    def find(x: str) -> str:
-        parent.setdefault(x, x)
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
+    def __init__(self):
+        self._group: dict[str, set[str]] = {}
+        self._apart: set[frozenset[str]] = set()
 
-    def union(a: str, b: str) -> None:
-        ra, rb = find(a), find(b)
-        if ra != rb:
-            parent[ra] = rb
+    def join(self, a: str, b: str) -> None:
+        ga, gb = self._of(a), self._of(b)
+        if ga is gb or any(self.apart(x, y) for x in ga for y in gb):
+            return
+        ga |= gb
+        self._group.update(dict.fromkeys(gb, ga))
 
-    docs: dict[str, set[str]] = defaultdict(set)
-    for r in rows:
-        union(r["pass_a"], r["pass_b"])
-        docs[r["document_id"]].update((r["pass_a"], r["pass_b"]))
+    def separate(self, a: str, b: str) -> None:
+        if self._of(a) is not self._of(b):
+            self._apart.add(frozenset((a, b)))
 
-    out: dict[str, list[list[str]]] = {}
-    for doc, members in docs.items():
-        buckets: dict[str, list[str]] = defaultdict(list)
-        for m in members:
-            buckets[find(m)].append(m)
-        out[doc] = [sorted(v) for v in buckets.values() if len(v) > 1]
-    return out
+    def apart(self, a: str, b: str) -> bool:
+        return frozenset((a, b)) in self._apart
+
+    def sheets(self) -> list[list[str]]:
+        """The groups of more than one pass."""
+        return sorted(sorted(g) for g in {id(g): g for g in self._group.values()}.values()
+                      if len(g) > 1)
+
+    def _of(self, p: str) -> set[str]:
+        return self._group.setdefault(p, {p})
+
+
+def overlaps(conn: sqlite3.Connection) -> list[tuple[str, str]]:
+    """Pairs of passes that detection took for one sheet, the best supported first. A folded
+    duplicate is spoken of as the scan it was folded into."""
+    original = StitchedSheets(conn).originals()
+    return [(original.get(a, a), original.get(b, b)) for a, b in conn.execute(
+        "SELECT pass_a, pass_b FROM stitch_pair WHERE verdict = 'overlap'"
+        " ORDER BY n_inliers DESC, pass_a, pass_b")]
+
+
+def _groups(conn: sqlite3.Connection) -> list[list[str]]:
+    """Passes that detection recognised as one sheet, unless a person said otherwise.
+
+    The operator's decision overrides automation: a pair that a human called different sheets is
+    not glued even if detection now says otherwise. Without this a re-run would silently
+    override human decisions.
+    """
+    original = StitchedSheets(conn).originals()
+    groups = PassGroups()
+    for a, b in conn.execute("SELECT pass_a, pass_b FROM human_pair WHERE verdict NOT IN"
+                             f" ({_marks(ONE_SHEET)})", ONE_SHEET):
+        groups.separate(original.get(a, a), original.get(b, b))
+    for a, b in overlaps(conn):
+        groups.join(a, b)
+    return groups.sheets()
 
 
 def _homography_full(pa: Path, pb: Path) -> tuple[np.ndarray | None, int]:
@@ -112,28 +130,58 @@ def _weight(valid: np.ndarray) -> np.ndarray:
     return np.where(valid, d.astype(np.float32) + 1e-3, 0.0).astype(np.float32)
 
 
+def _still_flat(H: np.ndarray, image: np.ndarray) -> bool:
+    """Whether a pass placed by ``H`` keeps the shape of a sheet of paper."""
+    quad = _outline(H, image)
+    sides = np.linalg.norm(quad - np.roll(quad, -1, axis=0), axis=1)
+    return (cv2.isContourConvex(quad)
+            and all(max(a, b) <= MAX_SIDE_RATIO * min(a, b)
+                    for a, b in ((sides[0], sides[2]), (sides[1], sides[3]))))
+
+
+def _outline(H: np.ndarray, image: np.ndarray) -> np.ndarray:
+    h, w = image.shape[:2]
+    c = np.float32([[0, 0], [w, 0], [w, h], [0, h]]).reshape(-1, 1, 2)
+    return cv2.perspectiveTransform(c, H).reshape(-1, 2)
+
+
+def _place(paths: list[Path], imgs: list[np.ndarray]) -> list[np.ndarray] | None:
+    """Homographies of all passes into the frame of the first one; None if one has no place.
+
+    The passes of a long sheet often overlap only their neighbours, so a pass may be placed
+    through any pass that has its place already. Breadth first: the shortest chain drifts least.
+    """
+    placed = {0: np.eye(3, dtype=np.float64)}
+    queue = [0]
+    for via in queue:
+        for k in range(len(paths)):
+            if k in placed:
+                continue
+            step, _ = _homography_full(paths[k], paths[via])
+            if step is None:
+                continue
+            H = placed[via] @ step
+            if via and not _still_flat(H, imgs[k]):
+                continue
+            placed[k] = H
+            queue.append(k)
+    return [placed[k] for k in range(len(paths))] if len(placed) == len(paths) else None
+
+
 def assemble(paths: list[Path]) -> np.ndarray | None:
-    """Stitch passes into one image. The first one is the reference."""
+    """Stitch passes into one image. The first one is the reference.
+
+    None if even one of them cannot be aligned: a sheet without one of its pages would look
+    complete. The caller then stacks the passes or asks a person.
+    """
     imgs = [cv2.imread(str(p), cv2.IMREAD_COLOR) for p in paths]
-    if any(i is None for i in imgs):
+    if len(imgs) < 2 or any(i is None for i in imgs):
+        return None
+    Hs = _place(paths, imgs)
+    if Hs is None:
         return None
 
-    # Homographies of every pass into the frame of the reference (zeroth) one.
-    Hs: list[np.ndarray | None] = [np.eye(3, dtype=np.float64)]
-    for k in range(1, len(paths)):
-        H, _ = _homography_full(paths[k], paths[0])
-        Hs.append(H)
-    if all(h is None for h in Hs[1:]):
-        return None
-
-    corners = []
-    for img, H in zip(imgs, Hs):
-        if H is None:
-            continue
-        h, w = img.shape[:2]
-        c = np.float32([[0, 0], [w, 0], [w, h], [0, h]]).reshape(-1, 1, 2)
-        corners.append(cv2.perspectiveTransform(c, H).reshape(-1, 2))
-    allc = np.vstack(corners)
+    allc = np.vstack([_outline(H, img) for img, H in zip(imgs, Hs)])
     x0, y0 = np.floor(allc.min(axis=0)).astype(int)
     x1, y1 = np.ceil(allc.max(axis=0)).astype(int)
     W, Hh = int(x1 - x0), int(y1 - y0)
@@ -145,8 +193,6 @@ def assemble(paths: list[Path]) -> np.ndarray | None:
     wsum = np.zeros((Hh, W), np.float32)
 
     for img, H in zip(imgs, Hs):
-        if H is None:
-            continue
         M = shift @ H
         warped = cv2.warpPerspective(img, M, (W, Hh), flags=cv2.INTER_LANCZOS4,
                                      borderValue=(0, 0, 0))
@@ -170,7 +216,7 @@ def _marks(values: Collection) -> str:
 
 
 class StitchedSheets:
-    """The sheets glued from several passes.
+    """The sheets glued from several passes. Every pass is on exactly one sheet.
 
     Everything read on a sheet hangs on its row with ON DELETE CASCADE, so a sheet is written
     only when its passes changed. Callers ask :meth:`holding` first.
@@ -207,10 +253,39 @@ class StitchedSheets:
             f"    WHERE a.scan_pass_id IN ({_marks(passes)}))"
             " ORDER BY sp.document_id, sp.pdf_page", (*passes, *passes)).fetchall()
 
+    def with_duplicates(self, passes: Collection[str]) -> list[sqlite3.Row]:
+        """These passes and the duplicates folded into them, in reading order."""
+        original = self.originals()
+        return [r for r in self.whole(passes) if original.get(r["id"], r["id"]) in passes]
+
+    def originals(self) -> dict[str, str]:
+        """pass -> the pass whose scan stands for it: itself, or the one it was folded into."""
+        of = dict(self.conn.execute("SELECT pass_id, of_pass FROM duplicate_pass").fetchall())
+        sheet = dict(self.conn.execute("SELECT scan_pass_id, sheet_id FROM sheet_pass").fetchall())
+        out = {}
+        for p in {*sheet, *of}:
+            top, seen = p, {p}
+            while (up := of.get(top)) and up not in seen and sheet.get(up) == sheet.get(top):
+                top = up
+                seen.add(up)
+            out[p] = top
+        return out
+
+    def images(self) -> dict[str, list[str]]:
+        """sheet -> the passes its image shows. A document carved out of a sheet has none."""
+        original = self.originals()
+        out: dict[str, list[str]] = {}
+        for sheet, p in self.conn.execute(
+                "SELECT s.id, p.scan_pass_id FROM sheet s LEFT JOIN sheet_pass p"
+                " ON p.sheet_id = s.id ORDER BY 1, 2"):
+            out.setdefault(sheet, []).extend([p] if p and original[p] == p else [])
+        return out
+
     def write(self, passes: list[sqlite3.Row], image: np.ndarray, prefix: str,
               state: str) -> str:
         """Store the glued image of these passes as one sheet in the place of the first one.
-        What was read on the sheets it replaces goes with them: it belongs to other images."""
+        What was read on the sheets it replaces goes with them: it belongs to other images.
+        Other passes that were on those sheets get their own sheets back."""
         doc, page = passes[0]["document_id"], passes[0]["pdf_page"]
         sheet_id = f"{doc}/{prefix}{page:03d}"
         rel = f"sheets/{sheet_id.replace('/', '__')}.png"
@@ -220,18 +295,67 @@ class StitchedSheets:
         drop_raw(sheet_id)
 
         ids = [r["id"] for r in passes]
-        self.conn.execute(
-            "DELETE FROM sheet WHERE id = ? OR ("
-            f"   id IN (SELECT sheet_id FROM sheet_pass WHERE scan_pass_id IN ({_marks(ids)}))"
-            "    AND (stitch_state = 'single' OR NOT EXISTS ("
-            "       SELECT 1 FROM sheet_pass p WHERE p.sheet_id = sheet.id"
-            f"         AND p.scan_pass_id NOT IN ({_marks(ids)}))))", (sheet_id, *ids, *ids))
+        replaced = [r[0] for r in self.conn.execute(
+            f"SELECT sheet_id FROM sheet_pass WHERE scan_pass_id IN ({_marks(ids)})"
+            " UNION SELECT id FROM sheet WHERE id = ?", (*ids, sheet_id))]
+        others = self._remove(replaced) - set(ids)
+        self._make_room(doc, page)
         self.conn.execute(
             "INSERT INTO sheet (id, document_id, ordinal, image_path, stitch_state)"
             " VALUES (?,?,?,?,?)", (sheet_id, doc, page, rel, state))
         self.conn.executemany("INSERT INTO sheet_pass (sheet_id, scan_pass_id) VALUES (?,?)",
                               [(sheet_id, i) for i in ids])
+        self._single(others)
         return sheet_id
+
+    def take_apart(self, sheet_id: str) -> None:
+        """Give every pass of a sheet its own sheet back. What was read on the glued image goes
+        with it."""
+        self._single(self._remove([sheet_id]))
+
+    def unfold(self, duplicate: str) -> None:
+        """Give a scan that is no duplicate after all its own sheet back. The sheet it was folded
+        into keeps its image and its text."""
+        self.conn.execute("DELETE FROM duplicate_pass WHERE pass_id = ?", (duplicate,))
+        mine = {p for p, top in self.originals().items() if top == duplicate}
+        self.conn.execute(f"DELETE FROM sheet_pass WHERE scan_pass_id IN ({_marks(mine)})",
+                          tuple(mine))
+        self._single(mine)
+
+    def _remove(self, sheets: Collection[str]) -> set[str]:
+        """Delete sheets; returns the passes that were on them."""
+        passes = {r[0] for r in self.conn.execute(
+            f"SELECT scan_pass_id FROM sheet_pass WHERE sheet_id IN ({_marks(sheets)})",
+            tuple(sheets))}
+        self.conn.execute(f"DELETE FROM sheet WHERE id IN ({_marks(sheets)})", tuple(sheets))
+        return passes
+
+    def _single(self, passes: set[str]) -> None:
+        """One sheet per pass, as when the document was added; duplicates stay folded."""
+        original = self.originals()
+        for p in sorted(passes):
+            home = original.get(p, p)
+            if home not in passes:
+                home = p
+            if home == p:
+                doc, page = self.conn.execute("SELECT document_id, pdf_page FROM scan_pass"
+                                              " WHERE id = ?", (p,)).fetchone()
+                self._make_room(doc, page, but=p)
+                self.conn.execute(
+                    "INSERT OR IGNORE INTO sheet (id, document_id, ordinal, image_path,"
+                    " stitch_state) SELECT id, document_id, pdf_page, image_path, 'single'"
+                    " FROM scan_pass WHERE id = ?", (p,))
+        for p in sorted(passes):
+            home = original.get(p, p)
+            self.conn.execute("INSERT OR IGNORE INTO sheet_pass (sheet_id, scan_pass_id)"
+                              " VALUES (?,?)", (home if home in passes else p, p))
+
+    def _make_room(self, doc: str, page: int, but: str = "") -> None:
+        """A document carved out of a sheet may have taken the place of this page meanwhile; it
+        goes to the end."""
+        self.conn.execute(
+            "UPDATE sheet SET ordinal = (SELECT MAX(ordinal) + 1 FROM sheet WHERE document_id = ?)"
+            " WHERE document_id = ? AND ordinal = ? AND id <> ?", (doc, doc, page, but))
 
 
 def apply_all(conn: sqlite3.Connection, progress=None) -> dict:
@@ -247,20 +371,15 @@ def apply_all(conn: sqlite3.Connection, progress=None) -> dict:
         "SELECT p.scan_pass_id FROM sheet_pass p JOIN sheet s ON s.id = p.sheet_id"
         " WHERE s.stitch_state IN ('manual','manual-stacked')")}
 
-    items = [(doc, g) for doc, gs in groups.items() for g in gs
-             if not (set(g) & human_passes)]
-    stats["skipped_human"] = sum(
-        1 for doc, gs in groups.items() for g in gs if set(g) & human_passes)
+    items = [g for g in groups if not (set(g) & human_passes)]
+    stats["skipped_human"] = len(groups) - len(items)
     stats["unchanged"] = 0
-    for k, (_, group) in enumerate(items):
+    for k, group in enumerate(items):
         if sheets.holding(group, exactly=True):
             stats["unchanged"] += 1
             continue
-        rows = conn.execute(
-            "SELECT id, document_id, image_path, pdf_page FROM scan_pass WHERE id IN "
-            f"({_marks(group)}) ORDER BY pdf_page", group
-        ).fetchall()
-        merged = assemble([DATA / r["image_path"] for r in rows])
+        rows = sheets.with_duplicates(group)
+        merged = assemble([DATA / r["image_path"] for r in rows if r["id"] in group])
         if merged is None:
             stats["failed"].append(group)
             continue

@@ -72,13 +72,12 @@ def _assemble_pending(conn) -> int:
     from .assemble import StitchedSheets, _groups
     sheets = StitchedSheets(conn)
     n = 0
-    for groups in _groups(conn).values():
-        for g in groups:
-            human = conn.execute(
-                "SELECT 1 FROM sheet_pass p JOIN sheet s ON s.id = p.sheet_id"
-                f" WHERE p.scan_pass_id IN ({','.join('?' * len(g))})"
-                " AND s.stitch_state IN ('manual','manual-stacked')", g).fetchone()
-            n += not human and not sheets.holding(g, exactly=True)
+    for g in _groups(conn):
+        human = conn.execute(
+            "SELECT 1 FROM sheet_pass p JOIN sheet s ON s.id = p.sheet_id"
+            f" WHERE p.scan_pass_id IN ({','.join('?' * len(g))})"
+            " AND s.stitch_state IN ('manual','manual-stacked')", g).fetchone()
+        n += not human and not sheets.holding(g, exactly=True)
     return n
 
 

@@ -82,7 +82,9 @@ only what the job produced.
   orientation and human or curated transcriptions (`engine = 'human'` or
   `curated:*`) are skipped on import. Re-segmentation replaces only lines
   whose geometry actually changed, so the text read on unchanged lines
-  survives.
+  survives. Results about sheets that people merged, folded or split during
+  the job are left out and counted, and answers on cards about values and
+  spellings are applied again after the import.
 - **The worker never touches the hub's live database file**: it works on a
   snapshot made with the SQLite backup API while the site keeps running.
 - Use a **dedicated unprivileged account** on the hub that owns only the

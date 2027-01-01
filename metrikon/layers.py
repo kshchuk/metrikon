@@ -533,22 +533,26 @@ def build_norm_cards(conn: sqlite3.Connection) -> int:
 
 
 def apply_norm_decisions(conn: sqlite3.Connection, task_id: int | None = None) -> int:
-    """norm-check decisions → line_norm (status ok, model human:<who>)."""
+    """norm-check decisions → line_norm (status ok, model human:<who>).
+
+    Only where the line still has the text the person saw: another reading, or another line
+    under the same id after the sheet was segmented anew, needs a spelling of its own."""
     rows = conn.execute(
-        "SELECT d.verdict, d.reviewer FROM review_task t"
+        "SELECT t.payload, d.verdict, d.reviewer FROM review_task t"
         "  JOIN review_decision d ON d.id = (SELECT x.id FROM review_decision x"
         "       WHERE x.task_id = t.id ORDER BY x.decided_at DESC, x.id DESC LIMIT 1)"
         " WHERE t.kind = 'norm-check' AND d.unsure = 0"
         + (" AND t.id = ?" if task_id is not None else ""),
         (task_id,) if task_id is not None else ()).fetchall()
     n = 0
-    for verdict, reviewer in rows:
+    for payload, verdict, reviewer in rows:
         v = json.loads(verdict) if verdict else {}
+        seen = {ln["line_id"]: ln["orig"] for ln in json.loads(payload).get("lines") or []}
         for it in (v.get("lines") if isinstance(v, dict) else None) or []:
             text = (it.get("text") or "").strip()
             src = conn.execute("SELECT text FROM line_text WHERE line_id = ?",
                                (it.get("line_id"),)).fetchone()
-            if not text or src is None:
+            if not text or src is None or src[0] != seen.get(it["line_id"]):
                 continue
             n += conn.execute(
                 "UPDATE line_norm SET norm = ?, status = 'ok', reason = 'human',"
