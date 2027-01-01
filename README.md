@@ -31,8 +31,13 @@ metrikon serve                        # review what the machine was unsure about
   cut the error rate on Polish/Latin cursive from 0.45 to 0.33.
 - **Nothing invented reaches the tree.** A value that cannot be pointed to on
   the page becomes a review card, not a fact.
+- **Land, too.** Contracts, decrees and registers become the history of each
+  plot, laid over old map sheets. A guess is never drawn as a place.
+  [Plots of land →](https://kshchuk.github.io/metrikon/land/)
 - **Runs on your machine.** No cloud needed; a remote LLM is optional, behind
   any OpenAI-compatible endpoint, with a budget cap.
+- **Ready for agents.** Twelve [skills](#skills-for-agents) teach an AI agent,
+  or a patient person, the parts that need judgement.
 
 ## What it produces
 
@@ -73,6 +78,15 @@ references and the scans are blurred.
 translation, from the book about a farmer of the 19th century. Given names are
 kept; surnames and everything that would identify a house are blurred.</sub>
 
+`metrikon land` follows the land instead of the people: who had a plot, when it
+changed hands and for how much, and where it was, as exactly as the papers allow
+and no more exactly than that.
+
+![The land page: the story of a plot on the left, the same plot outlined on an old survey sheet on the right](docs/assets/land-page.jpg)
+<sub>The map page for the family, opened from disk. This one is an invented
+example (`examples/make_land_example.py`): people, village and survey sheet are
+made up.</sub>
+
 ## How it works
 
 ```mermaid
@@ -94,9 +108,10 @@ flowchart TB
         TXT["text layers<br/>diplomatic → normalised → translation"] --> FAC["facts + person mentions<br/>grounded in a line"] --> IDN["identity resolution<br/>rules + Splink"]
     end
 
-    subgraph OUT["4 · Tree"]
+    subgraph OUT["4 · Tree and land"]
         direction LR
         GED["GEDCOM 5.5.1"] --> GRA["Gramps Web<br/>scans as media"]
+        LND["plots of land<br/>history, old maps"] --> GRA
     end
 
     IN --> READ --> MEAN --> OUT --> E((( ))):::stop
@@ -147,9 +162,33 @@ flowchart TB
 | Search & chat | `search-index`, `ask` | Full-text search over all text layers; answers with citations to lines |
 | Documentary books | `person-books`, `lineage-books`, `directory`, `album` | Typst books per person and per lineage (life story from the archive only, family charts, documents with translations, sources), small directories, and the full scan/transcription/translation album — private by default |
 | Research plan | `gaps`, `gramps-extras` | Which ancestors are missing, which record would fill each gap and which archive holds it; research tasks for Gramps Web |
+| Plots of land | `land draft`, `land check`, `land build` | The history of each plot from contracts, decrees and registers, old map sheets over the modern map, a private map page that never shows a guess as a place, places for Gramps Web ([docs](https://kshchuk.github.io/metrikon/land/)) |
 | Family testimony | `known` | People and links known from the family rather than documents, exported with their own source |
 | Review site | `queue`, `serve`, `invite` | Multi-user web queue with invite links or a trusted reverse-proxy header |
 | Distribution | `job`, `worker`, `sync` | An always-on hub keeps the data; a GPU/Apple-silicon worker pulls heavy jobs over SSH |
+
+## Skills for agents
+
+Most of metrikon runs by itself. What is left needs judgement: which cards to
+ask people first, whether two Jan Nowaks are one man, how sure the place of a
+plot is. [`skills/`](skills) has step-by-step instructions for these jobs in the
+open `SKILL.md` format, and [`AGENTS.md`](AGENTS.md) tells an agent how to work
+in this repository.
+
+| You want to | Skill |
+|---|---|
+| take an archive from scans to a tree | [run-archive](skills/run-archive/SKILL.md) |
+| use people's review time well | [review-with-people](skills/review-with-people/SKILL.md) |
+| choose, measure and train reading engines | [choose-reading-engines](skills/choose-reading-engines/SKILL.md) |
+| decide who is who | [resolve-identities](skills/resolve-identities/SKILL.md) |
+| plan the next archive request | [plan-archive-research](skills/plan-archive-research/SKILL.md) |
+| follow a family's land | [trace-land](skills/trace-land/SKILL.md) |
+| narrow down where a plot was | [locate-plot](skills/locate-plot/SKILL.md) |
+| find out when forest grew over a field | [forest-age](skills/forest-age/SKILL.md) |
+| find vanished houses on old maps | [old-houses-on-maps](skills/old-houses-on-maps/SKILL.md) |
+| update Gramps Web without losing edits | [publish-to-gramps](skills/publish-to-gramps/SKILL.md) |
+| share something without exposing anyone | [share-safely](skills/share-safely/SKILL.md) |
+| add a language, an engine or a plugin | [extend-metrikon](skills/extend-metrikon/SKILL.md) |
 
 ## Requirements
 
@@ -310,12 +349,14 @@ metrikon/            pipeline package (one module per stage)
   doctor.py          `doctor`: dependency and tool checks
   htr/               engines, routing, ground truth, benchmarking, fine-tuning
   review/            FastAPI review queue + single-page UI
+  land/              plots of land: drafts, checks, old map sheets, the map page
+skills/              instructions for agents, one folder per job (see AGENTS.md)
 config/              example router and gazetteer
 deploy/hub/          systemd unit, Caddy example, backups, cron
 deploy/worker/       launchd agents for a macOS worker
 deploy/gramps-web/   docker-compose and sync scripts for Gramps Web
 docs/                documentation site (MkDocs): pipeline, case study, comparison
-examples/            synthetic archive generator
+examples/            generators of an invented archive and an invented village
 tests/               pipeline, sources, review queue, sync and HTR helpers
 ```
 
@@ -350,6 +391,12 @@ cards.
 вбудованій веб-черзі перевірки, і їхні рішення завжди мають пріоритет над
 автоматикою. Усе працює локально; віддалена мовна модель — необов'язкова,
 через будь-який OpenAI-сумісний API.
+
+Є й окремий модуль для землі: `metrikon land` складає з контрактів, ухвал і
+витягів історію кожної ділянки, переводить морги й сажні в гектари та кладе
+старі карти поверх сучасної. Здогад на карті ніколи не виглядає як знання. Для
+роботи, де потрібне судження, у теці [`skills/`](skills) є покрокові інструкції
+для агентів і людей.
 
 Початок роботи: `metrikon init <тека>`, потім `metrikon add <скани>` (теки,
 zip, PDF, зображення; повторне додавання нічого не ламає), `metrikon run` і

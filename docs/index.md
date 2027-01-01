@@ -26,6 +26,7 @@ It handles 18th–20th century material in Latin, Polish, German and Ukrainian, 
 |---|---|
 | [Quick start](quickstart.md) | A whole round on a tiny fictitious archive: init, add, status, run, review. |
 | [Pipeline](pipeline.md) | Every stage as a diagram: what goes in, what comes out, where a person confirms, and the data model. |
+| [Plots of land](land.md) | From contracts and registers to the history of each plot, old map sheets over the modern map, a page for the family. |
 | [Case study](case-study.md) | The family archive metrikon grew out of: 788 scanned pages, 30,317 text lines, and what was measured on the way. |
 | [Comparison](comparison.md) | A neutral comparison with Transkribus, eScriptorium (Kraken), Loghi and DeepHoard, and when to use which. |
 | [Deployment](DEPLOY.md) | Single machine, hub + worker, safe exposure of the review site, backups. |
@@ -34,5 +35,6 @@ It handles 18th–20th century material in Latin, Polish, German and Ukrainian, 
 ## Project links
 
 - Source code and issues: [github.com/kshchuk/metrikon](https://github.com/kshchuk/metrikon)
+- Instructions for AI agents: [AGENTS.md](https://github.com/kshchuk/metrikon/blob/main/AGENTS.md) and [skills/](https://github.com/kshchuk/metrikon/tree/main/skills)
 - Licence: AGPL-3.0-or-later, with commercial licences on request. Dependencies keep their own licences (PyMuPDF and Gramps Web are AGPL-3.0 as well).
 - Pretrained LoRA adapters: three public adapters on Hugging Face, described in the [case study](case-study.md#what-was-fine-tuned) and in [Training HTR](TRAINING.md).
