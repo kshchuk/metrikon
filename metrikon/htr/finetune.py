@@ -231,8 +231,14 @@ def pseudo_items(db: Path, wanted: tuple[str, ...], exclude: set[str]) -> list[d
         rows = []
     conn.close()
     held_docs = eval_docs(db)
+    # Lines with a second picture "<line>__<key>.png" lie elsewhere since their sheet was
+    # segmented anew (lines.crop_line). Which picture the label belongs to cannot be told in
+    # this environment, and a wrong pair is worse than a missing one.
+    moved = {p.stem.rpartition("__")[0] for p in (DATA / "lines").glob("*.png")}
     out = []
     for line_id, text, kind in rows:
+        if line_id.replace("/", "__") in moved:
+            continue
         img = DATA / "lines" / (line_id.replace("/", "__") + ".png")
         if kind in wanted and text.strip() and img.exists() and str(img) not in exclude \
                 and _doc_of_image(str(img)) not in held_docs:

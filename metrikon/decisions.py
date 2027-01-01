@@ -39,6 +39,31 @@ def effective(conn: sqlite3.Connection, *kinds: str) -> list[Decision]:
     return out
 
 
+@dataclass(frozen=True)
+class MentionCard:
+    """A card that asks about single mentions. It names them by number (person_mention.id)."""
+    kind: str
+    target: str
+    mentions: frozenset[int]
+    decided: bool
+
+
+def mention_cards(conn: sqlite3.Connection) -> list[MentionCard]:
+    out = []
+    for kind, target, payload, decided in conn.execute(
+            "SELECT kind, target, payload, EXISTS (SELECT 1 FROM review_decision d"
+            "  WHERE d.task_id = t.id AND d.unsure = 0) FROM review_task t"
+            " WHERE kind IN ('same-person', 'which-person', 'dead-alive', 'surname-check')"
+            " ORDER BY id"):
+        p = json.loads(payload)
+        named = {p.get("mention"), p.get("mention_id"), p.get("dead_mention"),
+                 *p.get("mentions", ()), *p.get("later_mentions", ()),
+                 *p.get("anchors", {}).values()} - {None}
+        if named:
+            out.append(MentionCard(kind, target, frozenset(named), bool(decided)))
+    return out
+
+
 class DecisionMark:
     """The last decision a stage has seen, for a stage that rebuilds its result from all of
     them at once and so leaves nothing to compare a single decision with.

@@ -124,6 +124,16 @@ def add_spouses(conn: sqlite3.Connection, anchors_a: list[int], anchors_b: list[
                                      reviewer))
 
 
+def anchors(conn: sqlite3.Connection) -> set[int]:
+    """Every mention that testimony refers to."""
+    have = _have(conn)
+    sql = {"known_link": "SELECT target_anchors FROM known_link WHERE target_anchors IS NOT NULL",
+           "known_spouse": "SELECT anchors_a FROM known_spouse UNION ALL"
+                           " SELECT anchors_b FROM known_spouse"}
+    return {m for table, query in sql.items() if table in have
+            for (ids,) in conn.execute(query) for m in json.loads(ids)}
+
+
 def _person_of(conn: sqlite3.Connection) -> dict[int, int]:
     try:
         return dict(conn.execute("SELECT mention_id, person_id FROM person_link"))

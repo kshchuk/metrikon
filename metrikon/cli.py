@@ -145,7 +145,7 @@ def cmd_assemble(args) -> int:
 
 
 def cmd_apply(args) -> int:
-    from .apply import apply_class_decisions, apply_decisions
+    from .apply import apply_check_cards, apply_class_decisions, apply_decisions
     conn = db.init()
 
     def progress(i, n, sid):
@@ -159,9 +159,13 @@ def cmd_apply(args) -> int:
     no = apply_orientation_decisions(conn)
     if no:
         print(f"orientation decisions: {no}")
+    for kind, n in apply_check_cards(conn).items():
+        if n:
+            print(f"{kind} decisions carried over: {n}")
     print(f"\n'same sheet' decisions:      {st['same']}")
     print(f"'different sheets' decisions: {st['different']}")
     print(f"sheets stitched:             {st['sheets_built']}")
+    print(f"sheets taken apart:          {st['taken_apart']}")
     if st["failed"]:
         print(f"could not stitch: {len(st['failed'])}")
         for g in st["failed"]:
@@ -292,21 +296,32 @@ def cmd_identity(args) -> int:
     """Mentions -> persons: apply human decisions, normalise names, link (Splink),
     cluster, and optionally create cards for doubtful merges."""
     from . import docyear, identity
+    from .decisions import identity_mark
     conn = db.init()
+    print(f"rules from annotations: {identity.close_by_rules(conn)}")     # decisions of its own
+    # Before the first decision is read: one that arrives while this runs (the site, a sync)
+    # may be too late for some step, so it has to stay waiting for the next run.
+    mark = identity_mark(conn)
+    seen = mark.latest()
     print(f"merge decisions: {identity.apply_merge_decisions(conn)}")
     print(f"which-person decisions: {identity.apply_which_person(conn)}")
     print(f"surname groups merged: {identity.apply_surname_decisions(conn)}")
     print(f"surnames in mentions: {identity.apply_surname_check_decisions(conn)}")
     print(f"reviewer notes: {identity.apply_owner_notes(conn)}")
-    print(f"rules from annotations: {identity.close_by_rules(conn)}")
     print(f"namesakes / deceased: {identity.apply_dead_alive_decisions(conn)}")
     print(f"document years: {docyear.apply_decisions(conn)}")
     print(f"names normalised: {identity.normalize(conn)}")
     pairs = identity.link(conn, progress=_indent)
     st = identity.cluster(conn, pairs)
+    mark.set(seen)
+    conn.commit()
     print(f"persons {st['persons']}, with several mentions {st['multi']}")
+    gone = identity.decisions_about_gone_mentions(conn)
+    if gone:
+        print(f"decisions about mentions that are not in the archive any more: {', '.join(gone)}")
     if args.cards:
         print(f"same-person cards: {identity.build_merge_cards(conn, pairs)}")
+        print(f"namesake cards: {identity.build_namesake_cards(conn)}")
         print(f"surname-group cards: {identity.build_surname_cards(conn)}")
         print(f"surname-check cards: {identity.build_surname_check_cards(conn)}")
         print(f"dead-alive cards: {identity.build_dead_alive_cards(conn)}")
@@ -321,6 +336,10 @@ def cmd_persons(args) -> int:
     print(f"sheets {st['sheets']}, person mentions {st['persons']}, rejected {st['rejected']},"
           f" failed {st['failed']}; tokens {cloud.usage['in_tokens']}"
           f"+{cloud.usage['out_tokens']}")
+    if st["kept"]:
+        print("not found again, but kept because people decided about them (mention, sheet):")
+        for mention, name, sheet in st["kept"]:
+            print(f"  {mention} “{name}” ({sheet})")
     return 0
 
 
@@ -345,6 +364,9 @@ def cmd_apply_human(args) -> int:
     st = apply(db.init())
     print(f"written {st['written']}, unchanged {st['same']}, line gone {st['no_line']},"
           f" skipped (empty field or no class) {st['skipped']}")
+    if st["lost_cards"]:
+        print(f"  cards {', '.join(map(str, st['lost_cards']))}: a line of theirs is not on its"
+              " sheet any more (it was segmented anew); the text stays in the decision")
     return 0
 
 
