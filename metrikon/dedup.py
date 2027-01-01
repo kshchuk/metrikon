@@ -8,6 +8,9 @@ A duplicate is not deleted. Its pass stays in the database and is attached to
 the sheet we keep, and duplicate_pass records whose duplicate it is and why.
 Only the repeated transcription is lost, not the scan.
 
+What people answer on duplicate and stitching cards gets here through
+human_pair (`metrikon apply`) and wins over the numbers.
+
 The threshold for automatic application is higher than for overlaps (0.90 vs
 0.75): identical printed forms with different fill-in (e.g. payment booklets)
 have reached an agreement of 0.66–0.78, and the disputed pairs lie exactly on
@@ -32,7 +35,7 @@ def _sharpness(path) -> float:
 
 
 def pending(conn: sqlite3.Connection) -> list[dict]:
-    """Duplicates that still lie as two different single sheets."""
+    """Duplicates that still lie as two different sheets. Cheap: no image is opened."""
     rows = conn.execute("""
         SELECT p.document_id, p.pass_a, p.pass_b, p.agreement, p.overlap_frac,
                d.filename, d.folder,
@@ -49,10 +52,10 @@ def pending(conn: sqlite3.Connection) -> list[dict]:
           JOIN sheet sha ON sha.id = spa.sheet_id
           JOIN sheet_pass spb ON spb.scan_pass_id = p.pass_b
           JOIN sheet shb ON shb.id = spb.sheet_id
-         WHERE p.verdict IN ('duplicate', 'uncertain')
-           AND p.overlap_frac >= 0.90
-           AND sha.id <> shb.id
-           AND sha.stitch_state = 'single' AND shb.stitch_state = 'single'
+         WHERE sha.id <> shb.id
+           AND (human = 'duplicate' AND 'single' IN (sha.stitch_state, shb.stitch_state)
+                OR p.verdict IN ('duplicate', 'uncertain') AND p.overlap_frac >= 0.90
+                   AND sha.stitch_state = 'single' AND shb.stitch_state = 'single')
     """).fetchall()
     out = []
     for r in rows:
@@ -60,8 +63,6 @@ def pending(conn: sqlite3.Connection) -> list[dict]:
         # The operator's decision wins: "different" is not a duplicate; "duplicate" is applied.
         if d["human"] == "different":
             continue
-        d["sharp_a"] = _sharpness(DATA / d["img_a"])
-        d["sharp_b"] = _sharpness(DATA / d["img_b"])
         if d["human"] == "duplicate" or (d["agreement"] or 0) >= AUTO_AGREE:
             d["action"] = "auto"
         elif (d["agreement"] or 0) >= REVIEW_AGREE:
@@ -80,8 +81,14 @@ def apply(conn: sqlite3.Connection, dry_run: bool = False) -> dict:
         applied_at TEXT NOT NULL DEFAULT (datetime('now','localtime')))""")
     items = pending(conn)
     stats = {"auto": 0, "review": 0, "items": []}
+    folded: set[str] = set()
     for d in items:
-        keep_a = d["sharp_a"] >= d["sharp_b"]
+        if {d["sheet_a"], d["sheet_b"]} & folded:
+            continue                  # three scans of one sheet: its other pair did it
+        if d["st_a"] == d["st_b"]:
+            keep_a = _sharpness(DATA / d["img_a"]) >= _sharpness(DATA / d["img_b"])
+        else:
+            keep_a = d["st_b"] == "single"      # the other one is stitched and holds more
         keep_sheet, drop_sheet = (d["sheet_a"], d["sheet_b"]) if keep_a else (d["sheet_b"], d["sheet_a"])
         keep_pass, drop_pass = (d["pass_a"], d["pass_b"]) if keep_a else (d["pass_b"], d["pass_a"])
         d.update(keep_sheet=keep_sheet, drop_sheet=drop_sheet,
@@ -91,11 +98,13 @@ def apply(conn: sqlite3.Connection, dry_run: bool = False) -> dict:
             stats["review"] += 1
             continue
         stats["auto"] += 1
+        folded.add(drop_sheet)
         if dry_run:
             continue
+        # Together with duplicates folded into it earlier.
+        conn.execute("UPDATE OR IGNORE sheet_pass SET sheet_id = ? WHERE sheet_id = ?",
+                     (keep_sheet, drop_sheet))
         conn.execute("DELETE FROM sheet WHERE id = ?", (drop_sheet,))
-        conn.execute("INSERT OR REPLACE INTO sheet_pass (sheet_id, scan_pass_id)"
-                     " VALUES (?, ?)", (keep_sheet, drop_pass))
         conn.execute(
             "INSERT OR REPLACE INTO duplicate_pass (pass_id, of_pass, agreement, reason)"
             " VALUES (?,?,?,?)",

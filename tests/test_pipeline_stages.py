@@ -265,7 +265,7 @@ def test_run_only_a_stage_whose_tools_are_missing_skips_it(env, fresh):
 
 def test_run_until_stops_after_that_stage(env, fresh):
     out = run_cli(env, fresh, "run", "--until", "templates").stdout
-    assert list(stage_lines(out)) == ["stitch", "assemble", "dedup", "templates"]
+    assert list(stage_lines(out)) == ["apply", "stitch", "assemble", "dedup", "templates"]
     assert "3 stage(s) ran" in out
     assert "classify" not in out
     assert count(fresh, "sheet_template_desc") > 0
@@ -355,7 +355,8 @@ def test_register_inserts_after_a_named_stage(stages):
     pipeline.register(ext("a"), after="stitch")
     pipeline.register(ext("b"), after="a")
     pipeline.register(ext("c"), after=before[-1])         # after the last one
-    assert names() == [*before[:1], "a", "b", *before[1:], "c"]
+    i = before.index("stitch") + 1
+    assert names() == [*before[:i], "a", "b", *before[i:], "c"]
     assert pipeline.stage("b").title == "stage b"
 
 

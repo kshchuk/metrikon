@@ -43,6 +43,7 @@ from pathlib import Path
 from .config import cfg, path as cfg_path
 from .config import CODE
 from .db import DATA, ROOT, connect
+from .sheetrows import SheetRows
 
 # A host NAME, not an address: a home ISP changes the IP, and a DNS name is
 # then the only thing that has to be fixed (and it is usually already fixed for
@@ -235,7 +236,7 @@ PROTECT = {
     "line_text": "(engine = 'human' OR engine LIKE 'curated:%')",
 }
 # Tables where recomputing a sheet replaces ALL of its rows (otherwise stale
-# leftovers remain).
+# leftovers remain), except those that did not change: text hangs on them (sheetrows.py).
 REPLACE_BY_SHEET = {"seg_line", "seg_region"}
 # Purely machine layers that the worker returns whole: the worker's copy is the
 # complete truth, so the hub table is replaced, not appended to. Otherwise
@@ -443,37 +444,11 @@ def export_results(db_path: Path, tables: list[str], since_task_id: int, out: Pa
     return {t: len(v["rows"]) for t, v in payload["tables"].items()}
 
 
-def _merge_by_sheet(conn: sqlite3.Connection, t: str, rows: list[dict]) -> dict:
-    """seg_line / seg_region: replace a sheet's rows without touching unchanged ones.
-
-    Deleting all rows of every returned sheet and re-inserting them is deadly
-    on seg_line: line_text, line_hypothesis, line_norm and pseudo_label all
-    cascade from it, and segment returns ALL sheets. A repeated segment after
-    HTR would wipe the whole read text of the archive. So only rows that are
-    gone or whose geometry changed are deleted: their text really is stale.
-    """
-    sheets = {r["sheet_id"] for r in rows}
-    new = {r["id"]: r for r in rows}
-    cols = list(rows[0].keys()) if rows else []
-    gone = changed = 0
-    for s in sheets:
-        for old in conn.execute(f"SELECT * FROM {t} WHERE sheet_id = ?", (s,)).fetchall():
-            n = new.get(old["id"])
-            if n is None:
-                conn.execute(f"DELETE FROM {t} WHERE id = ?", (old["id"],))
-                gone += 1
-            elif any(n[c] != old[c] for c in cols if c in old.keys()):
-                conn.execute(f"DELETE FROM {t} WHERE id = ?", (old["id"],))
-                changed += 1
-    cur = conn.executemany(
-        f"INSERT OR IGNORE INTO {t} ({', '.join(cols)})"
-        f" VALUES ({', '.join(':' + c for c in cols)})", rows) if rows else None
-    return {"inserted": cur.rowcount if cur else 0, "removed": gone, "changed": changed}
-
-
 def import_results(conn: sqlite3.Connection, path: Path) -> dict:
     """On the hub: merge machine layers without touching human decisions."""
     data = json.loads(path.read_text())
+    rotations = {r["sheet_id"]: r["rotate_cw"]
+                 for r in data["tables"].get("sheet_orientation", {}).get("rows", [])}
     stats: dict = {}
     conn.execute("BEGIN IMMEDIATE")
     try:
@@ -508,7 +483,13 @@ def import_results(conn: sqlite3.Connection, path: Path) -> dict:
             if t in REPLACE_ALL:
                 conn.execute(f"DELETE FROM {t}")
             if t in REPLACE_BY_SHEET:
-                stats[t] = _merge_by_sheet(conn, t, rows)
+                # Lines are coordinates in the upright image. A sheet that a person
+                # turned while the worker was computing keeps its own.
+                turned = {sheet for sheet, deg in conn.execute(
+                    "SELECT sheet_id, rotate_cw FROM sheet_orientation")
+                    if rotations.get(sheet, deg) != deg}
+                stats[t] = SheetRows(conn, t).replace(
+                    [r for r in rows if r["sheet_id"] not in turned])
                 continue
             keep = [r for r in rows if not pk or tuple(r[k] for k in pk) not in protected]
             if keep:

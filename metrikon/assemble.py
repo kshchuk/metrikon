@@ -20,12 +20,14 @@ from __future__ import annotations
 
 import sqlite3
 from collections import defaultdict
+from collections.abc import Collection
 from pathlib import Path
 
 import cv2
 import numpy as np
 
 from .db import DATA
+from .segment import drop_raw
 from .stitch import detect_and_match
 
 MIN_INLIERS_FULL = 20
@@ -163,12 +165,80 @@ def assemble(paths: list[Path]) -> np.ndarray | None:
     return out
 
 
+def _marks(values: Collection) -> str:
+    return ",".join("?" * len(values))
+
+
+class StitchedSheets:
+    """The sheets glued from several passes.
+
+    Everything read on a sheet hangs on its row with ON DELETE CASCADE, so a sheet is written
+    only when its passes changed. Callers ask :meth:`holding` first.
+    """
+
+    def __init__(self, conn: sqlite3.Connection):
+        self.conn = conn
+
+    def holding(self, passes: Collection[str], exactly: bool = False) -> sqlite3.Row | None:
+        """The stitched sheet these passes are on already, if its image is still there.
+        ``exactly``: no other passes on it, apart from duplicates folded into it."""
+        for r in self.conn.execute(
+                "SELECT s.id, s.image_path, s.stitch_state,"
+                f"      SUM(p.scan_pass_id IN ({_marks(passes)})) AS n_here,"
+                f"      SUM(p.scan_pass_id NOT IN ({_marks(passes)}) AND d.pass_id IS NULL)"
+                "         AS n_other"
+                "  FROM sheet s JOIN sheet_pass p ON p.sheet_id = s.id"
+                "  LEFT JOIN duplicate_pass d ON d.pass_id = p.scan_pass_id"
+                " WHERE s.stitch_state <> 'single' GROUP BY s.id", (*passes, *passes)):
+            if (r["n_here"] == len(passes) and not (exactly and r["n_other"])
+                    and r["image_path"] and (DATA / r["image_path"]).exists()):
+                return r
+        return None
+
+    def whole(self, passes: Collection[str]) -> list[sqlite3.Row]:
+        """These passes and all others that share a sheet with them, in reading order. Without
+        the others a pass would end up on two sheets or on none."""
+        return self.conn.execute(
+            "SELECT sp.id, sp.document_id, sp.pdf_page, sp.image_path,"
+            "       d.pass_id IS NOT NULL AS duplicate"
+            "  FROM scan_pass sp LEFT JOIN duplicate_pass d ON d.pass_id = sp.id"
+            f" WHERE sp.id IN ({_marks(passes)}) OR sp.id IN ("
+            "    SELECT b.scan_pass_id FROM sheet_pass a JOIN sheet_pass b USING (sheet_id)"
+            f"    WHERE a.scan_pass_id IN ({_marks(passes)}))"
+            " ORDER BY sp.document_id, sp.pdf_page", (*passes, *passes)).fetchall()
+
+    def write(self, passes: list[sqlite3.Row], image: np.ndarray, prefix: str,
+              state: str) -> str:
+        """Store the glued image of these passes as one sheet in the place of the first one.
+        What was read on the sheets it replaces goes with them: it belongs to other images."""
+        doc, page = passes[0]["document_id"], passes[0]["pdf_page"]
+        sheet_id = f"{doc}/{prefix}{page:03d}"
+        rel = f"sheets/{sheet_id.replace('/', '__')}.png"
+        (DATA / rel).parent.mkdir(parents=True, exist_ok=True)
+        if not cv2.imwrite(str(DATA / rel), image, [cv2.IMWRITE_PNG_COMPRESSION, 6]):
+            raise OSError(f"could not write {rel}")
+        drop_raw(sheet_id)
+
+        ids = [r["id"] for r in passes]
+        self.conn.execute(
+            "DELETE FROM sheet WHERE id = ? OR ("
+            f"   id IN (SELECT sheet_id FROM sheet_pass WHERE scan_pass_id IN ({_marks(ids)}))"
+            "    AND (stitch_state = 'single' OR NOT EXISTS ("
+            "       SELECT 1 FROM sheet_pass p WHERE p.sheet_id = sheet.id"
+            f"         AND p.scan_pass_id NOT IN ({_marks(ids)}))))", (sheet_id, *ids, *ids))
+        self.conn.execute(
+            "INSERT INTO sheet (id, document_id, ordinal, image_path, stitch_state)"
+            " VALUES (?,?,?,?,?)", (sheet_id, doc, page, rel, state))
+        self.conn.executemany("INSERT INTO sheet_pass (sheet_id, scan_pass_id) VALUES (?,?)",
+                              [(sheet_id, i) for i in ids])
+        return sheet_id
+
+
 def apply_all(conn: sqlite3.Connection, progress=None) -> dict:
     """Stitch all confident groups and rewrite the sheet table."""
     groups = _groups(conn)
+    sheets = StitchedSheets(conn)
     stats = {"sheets": 0, "passes_merged": 0, "failed": []}
-    out_dir = DATA / "sheets"
-    out_dir.mkdir(parents=True, exist_ok=True)
 
     # Sheets assembled by an operator decision are not rebuilt by automation:
     # otherwise a re-run would replace the 'manual' state with 'confirmed'
@@ -182,52 +252,19 @@ def apply_all(conn: sqlite3.Connection, progress=None) -> dict:
     stats["skipped_human"] = sum(
         1 for doc, gs in groups.items() for g in gs if set(g) & human_passes)
     stats["unchanged"] = 0
-    for k, (doc, group) in enumerate(items):
+    for k, (_, group) in enumerate(items):
+        if sheets.holding(group, exactly=True):
+            stats["unchanged"] += 1
+            continue
         rows = conn.execute(
-            "SELECT id, image_path, pdf_page FROM scan_pass WHERE id IN "
-            f"({','.join('?' * len(group))}) ORDER BY pdf_page", group
+            "SELECT id, document_id, image_path, pdf_page FROM scan_pass WHERE id IN "
+            f"({_marks(group)}) ORDER BY pdf_page", group
         ).fetchall()
-        # Already assembled from exactly these passes: leave it alone. Rebuilding
-        # it would REPLACE the sheet row, and ON DELETE CASCADE would wipe its
-        # segmentation, transcriptions and facts on every re-run.
-        existing = f"{doc}/s{rows[0]['pdf_page']:03d}" if rows else None
-        if existing:
-            have = {r[0] for r in conn.execute(
-                "SELECT scan_pass_id FROM sheet_pass WHERE sheet_id = ?", (existing,))}
-            img = conn.execute("SELECT image_path FROM sheet WHERE id = ?",
-                               (existing,)).fetchone()
-            if have == set(group) and img and img[0] and (DATA / img[0]).exists():
-                stats["unchanged"] += 1
-                continue
-        paths = [DATA / r["image_path"] for r in rows]
-        merged = assemble(paths)
+        merged = assemble([DATA / r["image_path"] for r in rows])
         if merged is None:
             stats["failed"].append(group)
             continue
-
-        ordinal = rows[0]["pdf_page"]
-        sheet_id = f"{doc}/s{ordinal:03d}"
-        rel = f"sheets/{sheet_id.replace('/', '__')}.png"
-        cv2.imwrite(str(DATA / rel), merged,
-                    [cv2.IMWRITE_PNG_COMPRESSION, 6])
-
-        # The old single sheets of these passes are no longer needed; a stitched
-        # sheet with a different set of passes (the stitching changed) is
-        # rebuilt from scratch: what was read on the old image does not apply.
-        conn.execute(
-            f"DELETE FROM sheet WHERE id IN ({','.join('?' * len(group))})", group
-        )
-        conn.execute("DELETE FROM sheet WHERE id = ?", (sheet_id,))
-        conn.execute(
-            "INSERT INTO sheet (id, document_id, ordinal, image_path,"
-            " stitch_state) VALUES (?,?,?,?,'confirmed')",
-            (sheet_id, doc, ordinal, rel),
-        )
-        for r in rows:
-            conn.execute(
-                "INSERT OR REPLACE INTO sheet_pass (sheet_id, scan_pass_id)"
-                " VALUES (?,?)", (sheet_id, r["id"])
-            )
+        sheet_id = sheets.write(rows, merged, "s", "confirmed")
         stats["sheets"] += 1
         stats["passes_merged"] += len(rows)
         conn.commit()
