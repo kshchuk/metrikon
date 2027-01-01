@@ -10,11 +10,16 @@ the human wins.
 """
 from __future__ import annotations
 
-import json
 import sqlite3
 
-from .assemble import assemble
+from .assemble import StitchedSheets, assemble
 from .db import DATA
+from .decisions import effective
+from .segment import waiting_orientation_decisions
+
+# Verdicts that make one sheet of two passes. A "duplicate" is not glued: dedup keeps the
+# sharper scan and folds the other one into it.
+ONE_SHEET = ("same_sheet", "same_manual")
 
 
 def _stack(paths) -> "object | None":
@@ -35,28 +40,73 @@ def _stack(paths) -> "object | None":
     return out
 
 
+def _glue(sheets: StitchedSheets, passes: list[sqlite3.Row]) -> tuple[str, str] | None:
+    """Make one sheet of passes that a person called one sheet: (sheet id, state)."""
+    paths = [DATA / r["image_path"] for r in passes if not r["duplicate"]]
+    merged, state = assemble(paths), "manual"
+    if merged is None:
+        # A human confirmed it is one sheet, but the geometry could not be
+        # aligned (the overlap is too narrow or the paper is bent). Leaving
+        # the sheet torn into two documents is worse than stacking the
+        # passes one below the other without alignment: the text is whole,
+        # the reading order is right, and the state shows that the seam
+        # was not aligned.
+        merged, state = _stack(paths), "manual-stacked"
+    if merged is None:
+        return None
+    return sheets.write(passes, merged, "h", state), state
+
+
 def _decisions(conn: sqlite3.Connection) -> list[dict]:
-    """The latest decision for every stitch card."""
-    rows = conn.execute("""
-        SELECT t.id, t.kind, t.target, d.verdict, d.reviewer, d.unsure, d.note
-          FROM review_task t
-          JOIN review_decision d ON d.id = (
-              SELECT id FROM review_decision
-               WHERE task_id = t.id ORDER BY decided_at DESC, uid DESC LIMIT 1)
-         WHERE t.kind IN ('stitch', 'stitch-failed') AND d.unsure = 0
-    """).fetchall()
-    out = []
-    for r in rows:
-        try:
-            verdict = json.loads(r["verdict"])
-        except (TypeError, json.JSONDecodeError):
-            continue
-        if "|" not in r["target"]:
-            continue
-        a, b = r["target"].split("|", 1)
-        out.append({"task": r["id"], "a": a, "b": b, "verdict": verdict,
-                    "reviewer": r["reviewer"], "note": r["note"]})
-    return out
+    """The latest decision for every pair of passes this copy of the archive has."""
+    known = {r[0] for r in conn.execute("SELECT id FROM scan_pass")}
+    out = {}
+    for d in effective(conn, "stitch", "stitch-failed", "duplicate"):
+        a, _, b = d.target.partition("|")
+        if a in known and b in known:
+            out[a, b] = {"a": a, "b": b, "verdict": d.verdict, "reviewer": d.reviewer,
+                         "note": d.note}
+    return list(out.values())
+
+
+def _one_sheet_groups(decisions: list[dict]) -> list[list[str]]:
+    """Connected components of "one sheet": three passes of one sheet give three pairs, and
+    they must be stitched together, not two by two."""
+    parent: dict[str, str] = {}
+
+    def find(x):
+        parent.setdefault(x, x)
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for d in decisions:
+        if d["verdict"] in ONE_SHEET:
+            ra, rb = find(d["a"]), find(d["b"])
+            if ra != rb:
+                parent[ra] = rb
+    groups: dict[str, list[str]] = {}
+    for node in list(parent):
+        groups.setdefault(find(node), []).append(node)
+    return sorted(sorted(g) for g in groups.values() if len(g) > 1)
+
+
+def waiting(conn: sqlite3.Connection) -> int:
+    """Decisions `metrikon apply` has not carried over yet. It compares them with the state of
+    the sheets, so it does not matter how or when they were applied."""
+    decisions = _decisions(conn)
+    recorded = {(r["pass_a"], r["pass_b"]): r["verdict"] for r in conn.execute(
+        "SELECT pass_a, pass_b, verdict FROM human_pair")}
+    sheets = StitchedSheets(conn)
+    apart = {p for g in _one_sheet_groups(decisions) if not sheets.holding(g) for p in g}
+    pairs = sum(recorded.get((d["a"], d["b"])) != d["verdict"]
+                or (d["verdict"] in ONE_SHEET and d["a"] in apart) for d in decisions)
+    now = {r["sheet_id"]: dict(r) for r in conn.execute("SELECT * FROM sheet_class_final")}
+    classes = sum(now.get(sheet, {}).get("origin") != "human"
+                  or any(now[sheet].get(k) != v for k, v in fields.items())
+                  for sheet, fields, _ in _class_decisions(conn))
+    return pairs + classes + waiting_orientation_decisions(conn)
 
 
 def apply_decisions(conn: sqlite3.Connection, progress=None) -> dict:
@@ -69,80 +119,27 @@ def apply_decisions(conn: sqlite3.Connection, progress=None) -> dict:
         PRIMARY KEY (pass_a, pass_b))""")
 
     decs = _decisions(conn)
-    # Group "one sheet" into connected components: three passes of one sheet
-    # give three pairs, and they must be stitched together, not two by two.
-    parent: dict[str, str] = {}
-
-    def find(x):
-        parent.setdefault(x, x)
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
     stats = {"same": 0, "different": 0, "sheets_built": 0, "failed": []}
     for d in decs:
         conn.execute(
             "INSERT OR REPLACE INTO human_pair (pass_a, pass_b, verdict,"
             " reviewer, note) VALUES (?,?,?,?,?)",
             (d["a"], d["b"], d["verdict"], d["reviewer"], d["note"]))
-        if d["verdict"] in ("same_sheet", "same_manual", "duplicate"):
-            ra, rb = find(d["a"]), find(d["b"])
-            if ra != rb:
-                parent[ra] = rb
-            stats["same"] += 1
-        else:
-            stats["different"] += 1
+        stats["different" if d["verdict"] == "different" else "same"] += 1
     conn.commit()
 
-    groups: dict[str, list[str]] = {}
-    for node in list(parent):
-        groups.setdefault(find(node), []).append(node)
-    groups = {k: sorted(v) for k, v in groups.items() if len(v) > 1}
-
-    out_dir = DATA / "sheets"
-    out_dir.mkdir(parents=True, exist_ok=True)
-    import cv2
-
-    for i, (_, group) in enumerate(sorted(groups.items(),
-                                          key=lambda kv: kv[1][0])):
-        rows = conn.execute(
-            "SELECT id, document_id, image_path, pdf_page FROM scan_pass"
-            f" WHERE id IN ({','.join('?' * len(group))}) ORDER BY pdf_page",
-            group).fetchall()
-        if len(rows) < 2:
+    sheets = StitchedSheets(conn)
+    groups = _one_sheet_groups(decs)
+    for i, group in enumerate(groups):
+        if sheets.holding(group):
             continue
-        doc = rows[0]["document_id"]
-        merged = assemble([DATA / r["image_path"] for r in rows])
-        state = "manual"
-        if merged is None:
-            # A human confirmed it is one sheet, but the geometry could not be
-            # aligned (the overlap is too narrow or the paper is bent). Leaving
-            # the sheet torn into two documents is worse than stacking the
-            # passes one below the other without alignment: the text is whole,
-            # the reading order is right, and the state shows that the seam
-            # was not aligned.
-            merged = _stack([DATA / r["image_path"] for r in rows])
-            state = "manual-stacked"
-            if merged is None:
-                stats["failed"].append(group)
-                continue
+        glued = _glue(sheets, sheets.whole(group))
+        if glued is None:
+            stats["failed"].append(group)
+            continue
+        sheet_id, state = glued
+        if state == "manual-stacked":
             stats["stacked"] = stats.get("stacked", 0) + 1
-        ordinal = rows[0]["pdf_page"]
-        sheet_id = f"{doc}/h{ordinal:03d}"
-        rel = f"sheets/{sheet_id.replace('/', '__')}.png"
-        cv2.imwrite(str(DATA / rel), merged, [cv2.IMWRITE_PNG_COMPRESSION, 6])
-
-        conn.execute(
-            f"DELETE FROM sheet WHERE id IN ({','.join('?' * len(group))})",
-            group)
-        conn.execute(
-            "INSERT OR REPLACE INTO sheet (id, document_id, ordinal,"
-            " image_path, stitch_state) VALUES (?,?,?,?,?)",
-            (sheet_id, doc, ordinal, rel, state))
-        for r in rows:
-            conn.execute("INSERT OR REPLACE INTO sheet_pass (sheet_id,"
-                         " scan_pass_id) VALUES (?,?)", (sheet_id, r["id"]))
         stats["sheets_built"] += 1
         conn.commit()
         if progress:
@@ -159,23 +156,17 @@ def pair_sheets(conn: sqlite3.Connection, sheet_ids: list[str],
     looking at the gallery notices this at once, and there has to be a way to
     say so.
     """
-    import cv2
-
     if len(sheet_ids) < 2:
         return {"ok": False, "error": "at least two sheets are required"}
 
-    rows = conn.execute(
-        "SELECT s.id, s.document_id, s.ordinal, sp.id AS pass_id,"
-        "       sp.image_path, sp.pdf_page"
-        "  FROM sheet s"
-        "  JOIN sheet_pass p ON p.sheet_id = s.id"
-        "  JOIN scan_pass sp ON sp.id = p.scan_pass_id"
-        f" WHERE s.id IN ({','.join('?' * len(sheet_ids))})"
-        " ORDER BY sp.document_id, sp.pdf_page", sheet_ids).fetchall()
-    if len(rows) < 2:
+    sheets = StitchedSheets(conn)
+    rows = sheets.whole([r[0] for r in conn.execute(
+        f"SELECT scan_pass_id FROM sheet_pass WHERE sheet_id IN ({','.join('?' * len(sheet_ids))})",
+        sheet_ids)])
+    passes = [r["id"] for r in rows if not r["duplicate"]]
+    if len(passes) < 2:
         return {"ok": False, "error": "sheets not found"}
 
-    passes = [r["pass_id"] for r in rows]
     conn.execute("""CREATE TABLE IF NOT EXISTS human_pair (
         pass_a TEXT NOT NULL, pass_b TEXT NOT NULL, verdict TEXT NOT NULL,
         reviewer TEXT NOT NULL, note TEXT,
@@ -189,34 +180,36 @@ def pair_sheets(conn: sqlite3.Connection, sheet_ids: list[str],
                 " reviewer, note) VALUES (?,?,'same_sheet',?,?)",
                 (a, b, reviewer, note))
 
-    merged = assemble([DATA / r["image_path"] for r in rows])
-    state = "manual"
-    if merged is None:
-        merged = _stack([DATA / r["image_path"] for r in rows])
-        state = "manual-stacked"
-        if merged is None:
+    sheet = sheets.holding(passes)
+    if sheet is None:
+        try:
+            glued = _glue(sheets, rows)
+        except OSError as exc:
+            return {"ok": False, "error": str(exc)}
+        if glued is None:
             conn.commit()
             return {"ok": False, "error": "could not compose the image"}
-
-    doc = rows[0]["document_id"]
-    ordinal = min(r["pdf_page"] for r in rows)
-    sheet_id = f"{doc}/h{ordinal:03d}"
-    rel = f"sheets/{sheet_id.replace('/', '__')}.png"
-    (DATA / rel).parent.mkdir(parents=True, exist_ok=True)
-    if not cv2.imwrite(str(DATA / rel), merged, [cv2.IMWRITE_PNG_COMPRESSION, 6]):
-        return {"ok": False, "error": f"could not write {rel}"}
-
-    conn.execute(f"DELETE FROM sheet WHERE id IN ({','.join('?' * len(sheet_ids))})",
-                 sheet_ids)
-    conn.execute(
-        "INSERT OR REPLACE INTO sheet (id, document_id, ordinal, image_path,"
-        " stitch_state) VALUES (?,?,?,?,?)", (sheet_id, doc, ordinal, rel, state))
-    for r in rows:
-        conn.execute("INSERT OR REPLACE INTO sheet_pass (sheet_id, scan_pass_id)"
-                     " VALUES (?,?)", (sheet_id, r["pass_id"]))
+        sheet = conn.execute("SELECT id, stitch_state, image_path FROM sheet WHERE id = ?",
+                             (glued[0],)).fetchone()
     conn.commit()
-    return {"ok": True, "sheet_id": sheet_id, "state": state,
-            "passes": len(rows), "image_path": rel}
+    return {"ok": True, "sheet_id": sheet["id"], "state": sheet["stitch_state"],
+            "passes": len(rows), "image_path": sheet["image_path"]}
+
+
+def _class_decisions(conn: sqlite3.Connection) -> list[tuple[str, dict, str]]:
+    """(sheet, class, reviewer) from the cards of sheets that still exist: a sheet may have
+    been stitched into another one since."""
+    sheets = {r[0] for r in conn.execute("SELECT id FROM sheet")}
+    out = []
+    for d in effective(conn, "classify"):
+        if not isinstance(d.verdict, dict) or d.target not in sheets:
+            continue
+        fields = {k: d.verdict.get(k) for k in
+                  ("script", "hand_script", "language", "production", "doc_type")}
+        if fields["hand_script"] == "none":
+            fields["hand_script"] = None
+        out.append((d.target, fields, d.reviewer))
+    return out
 
 
 def apply_class_decisions(conn: sqlite3.Connection,
@@ -226,42 +219,21 @@ def apply_class_decisions(conn: sqlite3.Connection,
     A human label becomes source 'human' and is never recomputed by any layer
     again: neither the cheap one nor the vision one.
     """
-    rows = conn.execute("""
-        SELECT t.target AS sheet_id, d.verdict, d.reviewer
-          FROM review_task t
-          JOIN review_decision d ON d.id = (
-              SELECT id FROM review_decision WHERE task_id = t.id
-               ORDER BY decided_at DESC, uid DESC LIMIT 1)
-         WHERE t.kind = 'classify' AND d.unsure = 0
-           AND (? IS NULL OR t.target = ?)
-    """, (sheet_id, sheet_id)).fetchall()
-
+    cols = {x[1] for x in conn.execute("PRAGMA table_info(sheet_class_final)")}
+    for col in ("hand_script", "note"):
+        if col not in cols:
+            conn.execute(f"ALTER TABLE sheet_class_final ADD COLUMN {col} TEXT")
     applied = 0
-    for r in rows:
-        try:
-            v = json.loads(r["verdict"])
-        except (TypeError, json.JSONDecodeError):
+    for sheet, fields, reviewer in _class_decisions(conn):
+        if sheet_id not in (None, sheet):
             continue
-        if not isinstance(v, dict):
-            continue
-        hand = v.get("hand_script")
-        if hand == "none":
-            hand = None
-        cols = {x[1] for x in conn.execute("PRAGMA table_info(sheet_class_final)")}
-        if "hand_script" not in cols:
-            conn.execute("ALTER TABLE sheet_class_final ADD COLUMN hand_script TEXT")
-        if "note" not in cols:
-            conn.execute("ALTER TABLE sheet_class_final ADD COLUMN note TEXT")
         conn.execute(
             "INSERT OR REPLACE INTO sheet_class_final (sheet_id, script, hand_script,"
             " language, production, doc_type, confidence, origin, conflict, note)"
             " VALUES (?,?,?,?,?,?,1.0,'human',NULL,?)",
-            (r["sheet_id"], v.get("script"), hand, v.get("language"),
-             v.get("production"), v.get("doc_type"),
-             f"confirmed by {r['reviewer']}"))
+            (sheet, *fields.values(), f"confirmed by {reviewer}"))
         conn.execute(
-            "UPDATE sheet_class SET source='human' WHERE sheet_id=?",
-            (r["sheet_id"],))
+            "UPDATE sheet_class SET source='human' WHERE sheet_id=?", (sheet,))
         applied += 1
     conn.commit()
     return {"applied": applied}

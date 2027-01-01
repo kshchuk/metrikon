@@ -606,6 +606,9 @@ class _UF:
 def cluster(conn: sqlite3.Connection, pairs: list[tuple[int, int, float]]) -> dict:
     """Mentions -> persons: Splink >= AUTO, reviewers' decisions, merging of
     parents and spouses, family-context rules."""
+    from .decisions import identity_mark
+    mark = identity_mark(conn)
+    seen = mark.latest()              # before reading them: later ones wait for the next run
     F = {f["unique_id"]: f for f in features(conn)}
     # Sex missing from a mention (a father named only on a receipt) is taken
     # from the given name: otherwise "Paweł (?)" and "Paweł (m)" never met in
@@ -1101,6 +1104,7 @@ def cluster(conn: sqlite3.Connection, pairs: list[tuple[int, int, float]]) -> di
              top("birth_year")))
         conn.executemany("INSERT INTO person_link (mention_id, person_id, how) VALUES (?,?,?)",
                          [(m, cur.lastrowid, how.get(m, "splink")) for m in ms])
+    mark.set(seen)
     conn.commit()
     return {"persons": len(clusters), "multi": sum(len(v) > 1 for v in clusters.values()),
             "uf": uf}

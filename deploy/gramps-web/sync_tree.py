@@ -35,9 +35,11 @@ from gramps_webapi.api.util import close_db, get_db_outside_request, update_usag
 from gramps_webapi.app import create_app
 from gramps_webapi.dbmanager import WebDbManager
 
-# Transactions written by this script start with this prefix; anything after
-# the last one is a manual edit made in Gramps Web.
+# Every transaction of metrikon's own scripts starts with this prefix; any other
+# one after the last full reload is a manual edit made in Gramps Web.
 MARK = "metrikon:"
+RELOADED = f"{MARK} home person, tasks, blog"   # the last transaction of a full reload
+CLEARED = f"{MARK} replace tasks and blog"      # the first one of an --extras-only run
 EDITS_FILE = "/app/media/metrikon-manual-edits.json"
 
 flags = {a for a in sys.argv[1:] if a.startswith("--")}
@@ -99,14 +101,20 @@ def source(db, trans, title, text, tag_handle, note_type, attrs=(), media=(),
 
 
 def manual_edits(tree_dir):
-    """Transactions after the last reload (which ends with a MARK transaction):
-    people's edits in Gramps Web. A reload would destroy them."""
+    """People's edits in Gramps Web since the last full reload; a reload would destroy them.
+
+    Counted from the reload, not from metrikon's latest transaction: a book or
+    a plot published in between must not hide the edits made before it."""
     u = sqlite3.connect(f"file:{tree_dir}/undo.db?mode=ro", uri=True)
-    last = u.execute("SELECT MAX(id) FROM transactions WHERE description LIKE ?",
-                     (MARK + "%",)).fetchone()[0] or 0
+    # Up to 0.3.0 an --extras-only run ended with the same description as a reload.
+    last = u.execute(
+        "SELECT MAX(id) FROM transactions t WHERE description = ? AND ? IS NOT"
+        " (SELECT description FROM transactions WHERE id < t.id ORDER BY id DESC LIMIT 1)",
+        (RELOADED, CLEARED)).fetchone()[0] or 0
     rows = u.execute(
         "SELECT t.id, t.description, t.first, t.last, cn.user_id FROM transactions t"
-        " JOIN connections cn ON cn.id = t.connection_id WHERE t.id > ? ORDER BY t.id", (last,)).fetchall()
+        " JOIN connections cn ON cn.id = t.connection_id WHERE t.id > ?"
+        " AND t.description NOT LIKE ? ORDER BY t.id", (last, MARK + "%")).fetchall()
     out = []
     for tid, desc, first, lastc, user in rows:
         ch = u.execute("SELECT obj_class, trans_type, obj_handle, old_json, new_json FROM changes"
@@ -195,12 +203,14 @@ with app.app_context():
     try:
         if only_extras:
             # Replace only our tasks and blog posts (tags ToDo/Blog) with their
-            # notes and attachments; the tree and people's edits stay untouched.
-            with DbTxn(f"{MARK} replace tasks and blog", db) as trans:
+            # notes and attachments; the tree and people's edits stay untouched,
+            # also the tasks and posts people wrote or changed themselves.
+            theirs = {c["handle"] for e in edits for c in e["changes"]}
+            with DbTxn(CLEARED, db) as trans:
                 for name in ("ToDo", "Blog"):
                     t = db.get_tag_from_name(name)
                     for src in list(db.iter_sources()) if t else []:
-                        if t.handle in src.get_tag_list():
+                        if t.handle in src.get_tag_list() and src.handle not in theirs:
                             for nh in src.get_note_list():
                                 db.remove_note(nh, trans)
                             for mr in src.get_media_list():
@@ -219,7 +229,7 @@ with app.app_context():
             step(f"people {db.get_number_of_people()}, families {db.get_number_of_families()}, "
                  f"events {db.get_number_of_events()}, sources {db.get_number_of_sources()}")
         home = None if only_extras else find_home(db)
-        with DbTxn(f"{MARK} home person, tasks, blog", db) as trans:
+        with DbTxn(f"{MARK} tasks and blog" if only_extras else RELOADED, db) as trans:
             if home:
                 db.set_default_person_handle(home.handle)
                 step(f"home person: {home.gramps_id} {home.get_primary_name().get_name()}")

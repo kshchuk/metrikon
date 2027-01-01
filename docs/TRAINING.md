@@ -137,7 +137,8 @@ metrikon finetune --base trocr-ukr-rukopys --group cyrillic --rank 8 --epochs 40
 ```
 
 `metrikon finetune` runs `metrikon/htr/finetune.py` inside `.venv-htr`, and
-you can also run the script directly with the same arguments. A bare name in
+you can also run the script directly with the same arguments; `--patience`,
+`--batch`, `--seed` and `--db` exist only there. A bare name in
 `--out` puts the adapter into `models/ft/<name>/`, where it automatically
 becomes engine `<name>` (§6).
 

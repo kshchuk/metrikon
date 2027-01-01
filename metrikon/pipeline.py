@@ -9,7 +9,9 @@ interrupted and repeated at any time: it continues where it stopped.
 
 Human decisions are never waited for here. Stages that need a person put
 cards into the review queue; ``run`` fills the queue at the end and says how
-many cards are open. The next ``run`` applies what people decided.
+many cards are open. The next ``run`` applies what people decided: the stage
+``apply`` comes first, so that the machine stages build on it, and ``identity``
+is due again when there are newer decisions about persons.
 
 Extensions (another source of page candidates, books, exports) add a stage
 with :func:`register` instead of editing this list.
@@ -61,33 +63,49 @@ SHEETS = "SELECT id FROM sheet"
 TEXT_SHEETS = "SELECT DISTINCT l.sheet_id AS id FROM seg_line l JOIN line_text t ON t.line_id = l.id"
 
 
+def _apply_pending(conn) -> int:
+    from .apply import waiting
+    return waiting(conn)
+
+
 def _assemble_pending(conn) -> int:
-    from .assemble import _groups
+    from .assemble import StitchedSheets, _groups
+    sheets = StitchedSheets(conn)
     n = 0
-    for doc, groups in _groups(conn).items():
+    for groups in _groups(conn).values():
         for g in groups:
-            first = conn.execute(
-                f"SELECT pdf_page FROM scan_pass WHERE id IN ({','.join('?' * len(g))})"
-                " ORDER BY pdf_page LIMIT 1", g).fetchone()
-            if not first:
-                continue
-            sid = f"{doc}/s{first[0]:03d}"
-            have = {r[0] for r in conn.execute(
-                "SELECT scan_pass_id FROM sheet_pass WHERE sheet_id = ?", (sid,))}
             human = conn.execute(
                 "SELECT 1 FROM sheet_pass p JOIN sheet s ON s.id = p.sheet_id"
                 f" WHERE p.scan_pass_id IN ({','.join('?' * len(g))})"
                 " AND s.stitch_state IN ('manual','manual-stacked')", g).fetchone()
-            if have != set(g) and not human:
-                n += 1
+            n += not human and not sheets.holding(g, exactly=True)
     return n
 
 
 def _dedup_pending(conn) -> int:
-    if not _has(conn, "stitch_pair"):
+    """Pairs to fold, and pairs to ask about that have no card yet."""
+    from .dedup import pending
+    asked = {r[0] for r in conn.execute("SELECT target FROM review_task WHERE kind = 'duplicate'")}
+    return sum(d["action"] == "auto" or f"{d['pass_a']}|{d['pass_b']}" not in asked
+               for d in pending(conn))
+
+
+def _segment_pending(conn) -> int:
+    from .segment import not_segmented
+    return (_missing(conn, SHEETS, "sheet_orientation", "t.sheet_id = b.id")
+            + len(not_segmented(conn)))
+
+
+def _identity_pending(conn) -> int:
+    """Mentions without a person, and decisions newer than the persons."""
+    from .decisions import identity_mark
+    mentions = "SELECT id FROM person_mention"
+    if not _n(conn, f"SELECT COUNT(*) FROM ({mentions})"):
         return 0
-    base = "SELECT pass_b AS id FROM stitch_pair WHERE verdict = 'duplicate'"
-    return _missing(conn, base, "duplicate_pass", "t.pass_id = b.id")
+    if _has(conn, "mention_fix"):           # "this is not a person": stays without one
+        mentions += " WHERE id NOT IN (SELECT mention_id FROM mention_fix WHERE drop_it = 1)"
+    return (_missing(conn, mentions, "person_link", "t.mention_id = b.id")
+            + identity_mark(conn).waiting())
 
 
 def _gedcom_pending(conn) -> int:
@@ -109,6 +127,7 @@ def _search_pending(conn) -> int:
 # ------------------------------------------------------------ the stages
 
 STAGES: list[Stage] = [
+    Stage("apply", "what people decided in the review", ["apply"], _apply_pending, "decisions"),
     Stage("stitch", "find scans made in several passes", ["stitch", "--new"],
           lambda c: _n(c, "SELECT COUNT(*) FROM document d WHERE n_pdf_pages > 1"
                           " AND NOT EXISTS (SELECT 1 FROM stitch_pair p"
@@ -121,8 +140,7 @@ STAGES: list[Stage] = [
           "sheets", job="templates"),
     Stage("classify", "script, language, document type", ["classify"],
           lambda c: _missing(c, SHEETS, "sheet_class", "t.sheet_id = b.id"), "sheets"),
-    Stage("segment", "orientation and text lines (Kraken)", ["segment"],
-          lambda c: _missing(c, SHEETS, "sheet_orientation", "t.sheet_id = b.id"),
+    Stage("segment", "orientation and text lines (Kraken)", ["segment"], _segment_pending,
           "sheets", needs=("kraken",), job="segment"),
     Stage("htr", "read every line with its engine", ["htr"],
           lambda c: _missing(c, "SELECT id FROM seg_line", "line_text", "t.line_id = b.id"),
@@ -136,9 +154,8 @@ STAGES: list[Stage] = [
     Stage("persons", "person mentions, roles and relations", ["persons"],
           lambda c: _missing(c, TEXT_SHEETS, "person_run", "t.sheet_id = b.id"),
           "sheets", needs=("cloud",)),
-    Stage("identity", "mentions -> persons", ["identity", "--cards"],
-          lambda c: _missing(c, "SELECT id FROM person_mention", "person_link",
-                             "t.mention_id = b.id"), "mentions", needs=("identity",)),
+    Stage("identity", "mentions -> persons", ["identity", "--cards"], _identity_pending,
+          "mentions and decisions", needs=("identity",)),
     Stage("gedcom", "family tree export (GEDCOM 5.5.1)", ["gedcom"], _gedcom_pending,
           "exports"),
     Stage("search-index", "full-text search over all layers",

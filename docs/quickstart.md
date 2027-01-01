@@ -81,6 +81,7 @@ metrikon status
 project   /home/you/demo  (Demo parish)
 scans     4 documents, 5 pages, 5 sheets
 
+  apply         up to date
   stitch        1 documents to do
   assemble      up to date
   dedup         up to date

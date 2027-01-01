@@ -44,6 +44,8 @@ import numpy as np
 
 from .config import path as config_path
 from .db import DATA
+from .decisions import effective
+from .sheetrows import SheetRows
 
 
 def _kraken_exe() -> Path:
@@ -86,6 +88,14 @@ def rotated_image(sheet_id: str, image_path: str, deg: int) -> Path:
 
 def raw_json(sheet_id: str, deg: int) -> Path:
     return SEG / "json" / f"{_slug(sheet_id)}_{deg}.json"
+
+
+def drop_raw(sheet_id: str) -> None:
+    """Forget the Kraken output and the rotated images of a sheet that gets a new image:
+    both are looked up by sheet id, so the new sheet would inherit the lines of the old one."""
+    for deg in (0, *_ROT):
+        raw_json(sheet_id, deg).unlink(missing_ok=True)
+        (SEG / "img" / f"{_slug(sheet_id)}_{deg}.png").unlink(missing_ok=True)
 
 
 def run_kraken(jobs: list[tuple[Path, Path]], progress=None) -> list[Path]:
@@ -169,10 +179,16 @@ def decide(m: dict[int, dict]) -> tuple[int, bool, str]:
 
 
 def _store_orientation(conn, sheet_id, image_path, m, human_rot=None):
-    rot, confident, why = decide(m)
-    source = "auto"
     if human_rot is not None:
         rot, confident, source, why = human_rot, True, "human", "operator decision"
+    else:
+        (rot, confident, why), source = decide(m), "auto"
+    # Lines are coordinates in the upright image: turned another way, the sheet has none until
+    # store_lines() brings those of the new rotation.
+    if conn.execute("SELECT 1 FROM sheet_orientation WHERE sheet_id = ? AND rotate_cw <> ?",
+                    (sheet_id, rot)).fetchone():
+        for table in ("seg_line", "seg_region"):
+            SheetRows(conn, table).replace([], [sheet_id])
     img = rotated_image(sheet_id, image_path, rot)
     payload = {str(k): v for k, v in m.items()}
     payload["decision"] = why
@@ -195,7 +211,7 @@ def redecide(conn: sqlite3.Connection) -> dict:
     stats = {"sheets": len(rows), "rotated": 0, "uncertain": 0, "human": 0}
     for r in rows:
         m = {int(k): v for k, v in json.loads(r["metrics"] or "{}").items() if k.isdigit()}
-        if 0 not in m:
+        if 0 not in m and r["sheet_id"] not in human:
             continue
         rot, confident, source = _store_orientation(conn, r["sheet_id"], r["image_path"],
                                                     m, human.get(r["sheet_id"]))
@@ -206,6 +222,29 @@ def redecide(conn: sqlite3.Connection) -> dict:
     return stats
 
 
+def _orientation_decisions(conn: sqlite3.Connection) -> list[tuple[str, int, str]]:
+    """(sheet, rotation, reviewer) from the cards of sheets that still exist: a sheet may have
+    been stitched into another one since."""
+    sheets = {r[0] for r in conn.execute("SELECT id FROM sheet")}
+    out = []
+    for d in effective(conn, "orientation"):
+        try:
+            rot = int(d.verdict)
+        except (TypeError, ValueError):
+            continue
+        if rot in (0, *_ROT) and d.target in sheets:
+            out.append((d.target, rot, d.reviewer))
+    return out
+
+
+def waiting_orientation_decisions(conn: sqlite3.Connection) -> int:
+    """Decisions the stored orientation does not follow yet."""
+    now = {r["sheet_id"]: (r["rotate_cw"], r["source"]) for r in conn.execute(
+        "SELECT sheet_id, rotate_cw, source FROM sheet_orientation")}
+    return sum(sheet in now and now[sheet] != (rot, "human")
+               for sheet, rot, _ in _orientation_decisions(conn))
+
+
 def apply_orientation_decisions(conn: sqlite3.Connection, flags_only: bool = False) -> int:
     """Operator decisions from orientation cards -> sheet flag and orientation.
 
@@ -214,29 +253,17 @@ def apply_orientation_decisions(conn: sqlite3.Connection, flags_only: bool = Fal
     re-cuts the lines (segment-redecide). Without at least the flag, card
     decisions would lie in the database without effect until the next sync.
     """
-    rows = conn.execute("""
-        SELECT t.target AS sheet_id, d.verdict, d.reviewer FROM review_task t
-          JOIN review_decision d ON d.id = (SELECT id FROM review_decision
-               WHERE task_id = t.id ORDER BY decided_at DESC, uid DESC LIMIT 1)
-         WHERE t.kind = 'orientation' AND d.unsure = 0""").fetchall()
-    n = 0
-    for r in rows:
-        try:
-            rot = int(json.loads(r["verdict"]))
-        except (TypeError, ValueError, json.JSONDecodeError):
-            continue
-        if rot not in (0, 90, 180, 270):
-            continue
+    decisions = _orientation_decisions(conn)
+    for sheet_id, rot, reviewer in decisions:
         conn.execute(
             "INSERT OR REPLACE INTO sheet_flag (sheet_id, kind, value, source, note)"
             " VALUES (?, 'rotate_cw', ?, 'human', ?)",
-            (r["sheet_id"], str(rot), f"orientation card, decided by {r['reviewer']}"))
-        n += 1
+            (sheet_id, str(rot), f"orientation card, decided by {reviewer}"))
     conn.commit()
-    if n and not flags_only:
+    if decisions and not flags_only:
         redecide(conn)
         store_lines(conn)
-    return n
+    return len(decisions)
 
 
 def orient_all(conn: sqlite3.Connection, progress=None, limit: int | None = None,
@@ -288,39 +315,46 @@ def orient_all(conn: sqlite3.Connection, progress=None, limit: int | None = None
     return stats
 
 
-def store_lines(conn: sqlite3.Connection) -> dict:
-    """Move lines from the JSON of the chosen rotation into the database.
+def not_segmented(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """Sheets without lines and without Kraken output for their rotation, e.g. turned by a
+    person to an angle the automatic pass did not try.
 
-    For a sheet rotated by a person to an angle the automatic pass did not
-    segment, Kraken catches up on that rotation.
+    A sheet that has lines is not listed even if its raw output was cleaned away: Kraken run
+    again moves boundaries by a pixel, and every moved line loses its text.
     """
     rows = conn.execute(
         "SELECT o.sheet_id, o.rotate_cw, s.image_path FROM sheet_orientation o"
-        " JOIN sheet s ON s.id = o.sheet_id").fetchall()
-    missing = [(rotated_image(r["sheet_id"], r["image_path"], r["rotate_cw"]),
-                raw_json(r["sheet_id"], r["rotate_cw"])) for r in rows
-               if not raw_json(r["sheet_id"], r["rotate_cw"]).exists()]
-    run_kraken(missing)
+        "  JOIN sheet s ON s.id = o.sheet_id"
+        " WHERE NOT EXISTS (SELECT 1 FROM seg_line l WHERE l.sheet_id = o.sheet_id)").fetchall()
+    return [r for r in rows if not raw_json(r["sheet_id"], r["rotate_cw"]).exists()]
+
+
+def store_lines(conn: sqlite3.Connection) -> dict:
+    """Bring the lines in the database in step with the JSON of the chosen rotation.
+
+    Kraken catches up on sheets that were never segmented in that rotation.
+    Lines that did not change keep their rows and the text on them.
+    """
+    run_kraken([(rotated_image(r["sheet_id"], r["image_path"], r["rotate_cw"]),
+                 raw_json(r["sheet_id"], r["rotate_cw"])) for r in not_segmented(conn)])
 
     from .pieces import carved_boxes, in_boxes
+    sheets = conn.execute("SELECT sheet_id, rotate_cw FROM sheet_orientation").fetchall()
     n_lines = 0
-    for r in rows:
-        j = raw_json(r["sheet_id"], r["rotate_cw"])
+    for sid, deg in sheets:
+        j = raw_json(sid, deg)
         if not j.exists():
             continue
         d = json.loads(j.read_text())
-        sid = r["sheet_id"]
-        conn.execute("DELETE FROM seg_line WHERE sheet_id=?", (sid,))
-        conn.execute("DELETE FROM seg_region WHERE sheet_id=?", (sid,))
-        region_ids = {}
+        region_ids, regions = {}, []
         for rtype, regs in (d.get("regions") or {}).items():
             for reg in regs:
                 rid = f"{sid}/r{len(region_ids):03d}"
                 region_ids[reg.get("id")] = rid
-                conn.execute("INSERT INTO seg_region (id, sheet_id, type, boundary)"
-                             " VALUES (?,?,?,?)",
-                             (rid, sid, rtype, json.dumps(reg["boundary"])))
+                regions.append({"id": rid, "sheet_id": sid, "type": rtype,
+                                "boundary": json.dumps(reg["boundary"])})
         carved = carved_boxes(conn, sid)
+        lines = []
         for k, ln in enumerate(d["lines"]):
             # A document carved out into its own sheet (`metrikon split-sheet`)
             # is read there. The number k is not shifted: the ids of the
@@ -328,11 +362,12 @@ def store_lines(conn: sqlite3.Connection) -> dict:
             if in_boxes(ln["baseline"], carved):
                 continue
             regs = ln.get("regions") or []
-            conn.execute(
-                "INSERT INTO seg_line (id, sheet_id, region_id, ordinal, baseline,"
-                " boundary, engine) VALUES (?,?,?,?,?,?,?)",
-                (f"{sid}/l{k:03d}", sid, region_ids.get(regs[0]) if regs else None, k,
-                 json.dumps(ln["baseline"]), json.dumps(ln["boundary"]), ENGINE))
-            n_lines += 1
+            lines.append({"id": f"{sid}/l{k:03d}", "sheet_id": sid,
+                          "region_id": region_ids.get(regs[0]) if regs else None, "ordinal": k,
+                          "baseline": json.dumps(ln["baseline"]),
+                          "boundary": json.dumps(ln["boundary"]), "engine": ENGINE})
+        SheetRows(conn, "seg_region").replace(regions, [sid])
+        SheetRows(conn, "seg_line").replace(lines, [sid])
+        n_lines += len(lines)
         conn.commit()
-    return {"sheets": len(rows), "lines": n_lines}
+    return {"sheets": len(sheets), "lines": n_lines}

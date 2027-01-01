@@ -1259,6 +1259,11 @@ def main(argv=None) -> int:
     pge.add_argument("--out", help="file; default data/export/archive.ged")
     pge.set_defaults(fn=cmd_gedcom)
 
+    from .land.cli import add_arguments as _land_args, cmd_land
+    pla2 = sub.add_parser("land", help="plots of the family: draft from the papers, check, map page")
+    _land_args(pla2)
+    pla2.set_defaults(fn=cmd_land)
+
     psi = sub.add_parser("search-index", help="rebuild the full-text search index")
     psi.add_argument("--no-embed", action="store_true",
                      help="no embeddings for the chat (FTS only, no cloud calls)")

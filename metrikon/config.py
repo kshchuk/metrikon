@@ -121,6 +121,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "router": "config/router.toml",
         "places": "config/places.csv",
         "knowledge": "docs/knowledge.md",
+        # Plots of the family, checked by people (`metrikon land`).
+        "land": "config/land.toml",
         # Hand-checked script/language of sample sheets (tests/bench_vlm.py).
         "vlm_truth": "config/vlm-truth.toml",
     },
@@ -299,6 +301,16 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         # Look up missing coordinates of gazetteer places (config/places.csv)
         # in OpenStreetMap Nominatim, one request per second, cached in place_geo.
         "geocode": True,
+    },
+    "land": {
+        # What a morg or a fathom is worth: austrian | polish | prussian | russian.
+        "units": "austrian",
+        # Background maps of the page: [{title, url, attribution, max_zoom}].
+        # Empty = the built-in topographic map. The page loads them from their
+        # servers, which therefore see the region you look at.
+        "tiles": [],
+        # Gramps Web tag of the places written by add_land.sh.
+        "gramps_tag": "land",
     },
     "rag": {
         # Chat model for the archive chat; empty = [cloud] text_model.

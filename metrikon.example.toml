@@ -120,6 +120,12 @@ max_steps = 3                        # how many generations up from the root
 # covers = ["birth", "death", "marriage"]
 # years = "1784-1939"
 
+[land]
+# Plots of the family on a map (`metrikon land`, docs/land.md).
+units = "austrian"                   # what a morg is worth: austrian | polish | prussian | russian
+# Background maps of the page; empty = the built-in topographic map.
+# tiles = [{title = "Topographic", url = "https://.../{z}/{x}/{y}.png", attribution = "...", max_zoom = 17}]
+
 # Extra LoRA adapters as HTR engines (see docs/TRAINING.md):
 # [htr.adapters.my-kurrent]
 # repo = "owner/adapter-repo"        # or: path = "models/ft/my-kurrent"

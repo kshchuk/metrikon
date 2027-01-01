@@ -49,6 +49,23 @@ The [README](README.md#design-principles) explains these in detail. In short:
 A change that weakens one of these principles needs a strong justification in
 the pull request description.
 
+## Code design
+
+New and changed code is object-oriented and kept simple:
+
+- **SOLID.** One class has one responsibility. Dependencies (connection,
+  settings, labels) are passed in, not looked up deep inside. New behaviour is
+  a new class, not another branch in an old one.
+- **KISS.** The plainest thing that works. A value is a small frozen data
+  class, and a pure helper may stay a function.
+- **YAGNI.** No classes, layers or parameters for something nobody needs yet.
+- **Design patterns** only where they solve a problem that exists.
+
+`metrikon/land/` is the worked example: unit systems are value objects, every
+check is a `Rule`, every result of `metrikon land build` is an `Exporter`.
+Older modules are collections of functions; they are fine as they are and are
+not rewritten just for this.
+
 ## Adding an HTR engine
 
 1. Register the engine in [`metrikon/htr/engines.py`](metrikon/htr/engines.py),
