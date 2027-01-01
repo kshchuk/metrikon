@@ -19,6 +19,7 @@ engine that drafts each group can be overridden in the config
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 import sqlite3
@@ -28,7 +29,7 @@ import cv2
 
 from ..config import cfg
 from ..db import DATA
-from ..lines import LINES, crop_line
+from ..lines import LINES, crop_line, line_box
 from . import engines
 from .bench import _tess_lang
 
@@ -182,9 +183,36 @@ def sample(conn: sqlite3.Connection, per_group: int = PER_GROUP,
     return out
 
 
+def _drawing_path(conn: sqlite3.Connection, folder: str, line_ids: list[str]) -> Path:
+    """Where a page with frames around these lines is cached. The name depends on where the
+    lines lie: after a sheet is segmented anew an id can belong to another line, and the cards
+    made before keep the picture they were made with."""
+    places = [tuple(r) for r in conn.execute(
+        "SELECT l.id, l.boundary, o.image_path FROM seg_line l"
+        "  JOIN sheet_orientation o ON o.sheet_id = l.sheet_id"
+        f" WHERE l.id IN ({','.join('?' * len(line_ids))}) ORDER BY l.id", line_ids)]
+    key = hashlib.sha256(json.dumps(places).encode()).hexdigest()[:12]
+    return LINES / folder / f"{line_ids[0].replace('/', '__')}__{len(line_ids)}__{key}.jpg"
+
+
+def _add_card(conn: sqlite3.Connection, target: str, payload: dict, leverage: float) -> int:
+    """Put a transcription card into the queue (0 if the line has one). Every line on it is
+    stored with its place on the sheet: that is how the answer finds its line again when the
+    numbers have changed (human.py)."""
+    shown = payload["lines"] if payload.get("block") else [payload]
+    for line in shown:
+        row = conn.execute("SELECT boundary FROM seg_line WHERE id = ?",
+                           (line.get("line_id", target),)).fetchone()
+        line["box"] = line_box(row["boundary"])
+    return conn.execute(
+        "INSERT OR IGNORE INTO review_task (kind, target, payload, leverage)"
+        " VALUES ('transcribe', ?, ?, ?)",
+        (target, json.dumps(payload, ensure_ascii=False), leverage)).rowcount
+
+
 def context_image(conn: sqlite3.Connection, line_id: str) -> Path:
     """A piece of the page around the line, with a frame — to read it in context."""
-    out = LINES / "ctx" / (line_id.replace("/", "__") + ".jpg")
+    out = _drawing_path(conn, "ctx", [line_id])
     if out.exists():
         return out
     row = conn.execute(
@@ -269,11 +297,7 @@ def build_cards(conn: sqlite3.Connection, per_group: int = PER_GROUP,
                      if group == "hybrid" else ""),
                 ])),
             }
-            cur = conn.execute(
-                "INSERT OR IGNORE INTO review_task (kind, target, payload, leverage)"
-                " VALUES ('transcribe', ?, ?, ?)",
-                (it["line_id"], json.dumps(payload, ensure_ascii=False), 40.0 - rank))
-            stats[group] += cur.rowcount
+            stats[group] += _add_card(conn, it["line_id"], payload, 40.0 - rank)
         conn.commit()
     return stats
 
@@ -301,7 +325,7 @@ def block_image(conn: sqlite3.Connection, line_ids: list[str], force: bool = Fal
     without it the text of neighbouring cards looked "unrecognised".
     """
     import numpy as np
-    out = LINES / "blk" / (line_ids[0].replace("/", "__") + f"__{len(line_ids)}.jpg")
+    out = _drawing_path(conn, "blk", line_ids)
     if out.exists() and not force:
         return out
     rows = conn.execute(
@@ -343,7 +367,7 @@ def page_image(conn: sqlite3.Connection, line_ids: list[str], force: bool = Fals
     narrow for that.
     """
     import numpy as np
-    out = LINES / "page" / (line_ids[0].replace("/", "__") + f"__{len(line_ids)}.jpg")
+    out = _drawing_path(conn, "page", line_ids)
     if out.exists() and not force:
         return out
     rows = conn.execute(
@@ -519,11 +543,7 @@ def build_blocks(conn: sqlite3.Connection, group: str, n_blocks: int = 5,
             "hint": ("Correct only what the machine misread. "
                      "An empty field = the line stays as it is."),
         }
-        cur = conn.execute(
-            "INSERT OR IGNORE INTO review_task (kind, target, payload, leverage)"
-            " VALUES ('transcribe', ?, ?, ?)",
-            (ids[0], json.dumps(payload, ensure_ascii=False), 60.0))
-        created += cur.rowcount
+        created += _add_card(conn, ids[0], payload, 60.0)
         # Commit after EVERY block: with a cloud draft, seconds of network
         # waiting pass between inserts, and an open transaction would keep
         # the database locked — a parallel cloud run would then fail with
@@ -589,11 +609,7 @@ def build_kind_blocks(conn: sqlite3.Connection, kind: str, per_block: int = BLOC
             "hint": ("Correct only what the machine misread. "
                      "An empty field = the line stays as it is."),
         }
-        cur = conn.execute(
-            "INSERT OR IGNORE INTO review_task (kind, target, payload, leverage)"
-            " VALUES ('transcribe', ?, ?, ?)",
-            (ids[0], json.dumps(payload, ensure_ascii=False), 60.0))
-        created += cur.rowcount
+        created += _add_card(conn, ids[0], payload, 60.0)
         if progress:
             progress(f"{kind}: block of {len(ids)} lines from {run[0]['sheet_id']}")
     conn.commit()
@@ -701,11 +717,7 @@ def build_eval_blocks(conn: sqlite3.Connection, kind: str, n_blocks: int = 10,
             "hint": ("Evaluation block: there is no draft on purpose. Transcribe "
                      "every line from the sheet; mark anything illegible as [?]."),
         }
-        cur = conn.execute(
-            "INSERT OR IGNORE INTO review_task (kind, target, payload, leverage)"
-            " VALUES ('transcribe', ?, ?, ?)",
-            (ids[0], json.dumps(payload, ensure_ascii=False), 70.0))
-        created += cur.rowcount
+        created += _add_card(conn, ids[0], payload, 70.0)
         conn.commit()
         if progress:
             progress(f"{kind}: evaluation block of {len(ids)} lines from {run[0]['sheet_id']}")
@@ -771,11 +783,7 @@ def build_doubtful_short(conn: sqlite3.Connection, kind: str, engine: str,
             "hint": ("Correct only what the machine misread. "
                      "Mark anything illegible as [?]."),
         }
-        cur = conn.execute(
-            "INSERT OR IGNORE INTO review_task (kind, target, payload, leverage)"
-            " VALUES ('transcribe', ?, ?, ?)",
-            (ids[0], json.dumps(payload, ensure_ascii=False), 60.0))
-        created += cur.rowcount
+        created += _add_card(conn, ids[0], payload, 60.0)
         if progress and created % 20 == 0:
             progress(f"{kind}: {created} cards")
     conn.commit()

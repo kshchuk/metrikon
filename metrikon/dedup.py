@@ -53,6 +53,14 @@ def pending(conn: sqlite3.Connection) -> list[dict]:
           JOIN sheet_pass spb ON spb.scan_pass_id = p.pass_b
           JOIN sheet shb ON shb.id = spb.sheet_id
          WHERE sha.id <> shb.id
+           -- Nor do two pages called different meet on one sheet through a third scan.
+           AND NOT EXISTS (
+               SELECT 1 FROM human_pair h
+                 JOIN sheet_pass x ON x.scan_pass_id = h.pass_a
+                 JOIN sheet_pass y ON y.scan_pass_id = h.pass_b
+                WHERE h.verdict = 'different'
+                  AND (x.sheet_id = sha.id AND y.sheet_id = shb.id
+                       OR x.sheet_id = shb.id AND y.sheet_id = sha.id))
            AND (human = 'duplicate' AND 'single' IN (sha.stitch_state, shb.stitch_state)
                 OR p.verdict IN ('duplicate', 'uncertain') AND p.overlap_frac >= 0.90
                    AND sha.stitch_state = 'single' AND shb.stitch_state = 'single')
@@ -60,9 +68,6 @@ def pending(conn: sqlite3.Connection) -> list[dict]:
     out = []
     for r in rows:
         d = dict(r)
-        # The operator's decision wins: "different" is not a duplicate; "duplicate" is applied.
-        if d["human"] == "different":
-            continue
         if d["human"] == "duplicate" or (d["agreement"] or 0) >= AUTO_AGREE:
             d["action"] = "auto"
         elif (d["agreement"] or 0) >= REVIEW_AGREE:

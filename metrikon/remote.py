@@ -28,6 +28,7 @@ directly.
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import shlex
@@ -422,11 +423,24 @@ def job_finish(conn: sqlite3.Connection, job_id: int, state: str, log: str = "")
 
 # ---------------------------------------------------------------- returning results
 
+def _blob_out(value):
+    """JSON has no bytes (sheet_template_desc.vec)."""
+    if isinstance(value, bytes):
+        return {"base64": base64.b64encode(value).decode("ascii")}
+    raise TypeError(f"{type(value).__name__} in a result table")
+
+
+def _blob_in(obj: dict):
+    return base64.b64decode(obj["base64"]) if list(obj) == ["base64"] else obj
+
+
 def export_results(db_path: Path, tables: list[str], since_task_id: int, out: Path) -> dict:
     """Machine tables of the working copy -> JSON to import on the hub."""
+    from .assemble import StitchedSheets
     c = sqlite3.connect(db_path)
     c.row_factory = sqlite3.Row
-    payload: dict = {"tables": {}}
+    # Which passes the images were made of that the results are about: see SheetsHere.
+    payload: dict = {"passes": StitchedSheets(c).images(), "tables": {}}
     for t in tables:
         ddl = c.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
                         (t,)).fetchone()
@@ -440,18 +454,85 @@ def export_results(db_path: Path, tables: list[str], since_task_id: int, out: Pa
         else:
             rows = c.execute(f"SELECT * FROM {t}").fetchall()
         payload["tables"][t] = {"ddl": ddl["sql"], "rows": [dict(r) for r in rows]}
-    out.write_text(json.dumps(payload, ensure_ascii=False))
+    out.write_text(json.dumps(payload, ensure_ascii=False, default=_blob_out))
     return {t: len(v["rows"]) for t, v in payload["tables"].items()}
 
 
+class SheetsHere:
+    """Which sheets of a worker's copy are still the same sheets here.
+
+    While a worker computes, people merge, fold and split sheets. A sheet is another one now if
+    its passes are on another sheet, or if the sheet with its id shows other passes. What the
+    worker sends about it has no place here; a sheet whose passes are on none is new.
+    """
+
+    def __init__(self, conn: sqlite3.Connection, passes: dict[str, list[str]]):
+        from .assemble import StitchedSheets
+        self.conn, self.passes = conn, passes
+        self.images = StitchedSheets(conn).images()
+        self.placed = {r[0] for r in conn.execute("SELECT scan_pass_id FROM sheet_pass")}
+
+    def replaced(self, sheet: str) -> bool:
+        if sheet in self.images:
+            return self.passes.get(sheet, self.images[sheet]) != self.images[sheet]
+        # A page that was never stitched has the id of its pass.
+        return bool(self.placed.intersection(self.passes.get(sheet) or [sheet]))
+
+    def add(self, rows: list[dict]) -> int:
+        """Insert the new sheets. Never REPLACE: that would cascade-delete everything that
+        depends on a sheet."""
+        added = 0
+        for r in rows:
+            if r["id"] in self.images or self.replaced(r["id"]):
+                continue
+            try:
+                self.conn.execute(f"INSERT INTO sheet ({', '.join(r)})"
+                                  f" VALUES ({', '.join(':' + c for c in r)})", r)
+            except sqlite3.IntegrityError:      # its document or its place is gone
+                continue
+            self.images[r["id"]] = self.passes.get(r["id"], [])
+            added += 1
+        return added
+
+    def fitting(self, table: str, rows: list[dict]) -> list[dict]:
+        """Rows whose sheet, line or other parent is the same one here."""
+        if table == "sheet":
+            return [r for r in rows if r["id"] in self.images and not self.replaced(r["id"])]
+        if table == "review_task":
+            lines = self._ids("seg_line", "id")
+            return [r for r in rows if self._lines_asked_about(r["payload"]) <= lines]
+        for fk in self.conn.execute(f"PRAGMA foreign_key_list({table})").fetchall():
+            col, here = fk["from"], self._ids(fk["table"], fk["to"] or "id")
+            rows = [r for r in rows if r.get(col) is None or r[col] in here]
+        return rows
+
+    def _ids(self, parent: str, column: str) -> set:
+        here = {r[0] for r in self.conn.execute(f"SELECT {column} FROM {parent}")}
+        if parent == "sheet":
+            return {s for s in here if not self.replaced(s)}
+        if parent == "seg_line":                # an id is {sheet}/l{number}
+            return {i for i in here if not self.replaced(i.rsplit("/", 1)[0])}
+        return here
+
+    @staticmethod
+    def _lines_asked_about(payload: str) -> set[str]:
+        card = json.loads(payload)
+        return {x["line_id"] for x in [card, *(card.get("lines") or [])] if x.get("line_id")}
+
+
 def import_results(conn: sqlite3.Connection, path: Path) -> dict:
-    """On the hub: merge machine layers without touching human decisions."""
-    data = json.loads(path.read_text())
+    """On the hub: merge machine layers without touching human decisions. Rows about sheets that
+    people merged, folded or split during the job are left out and counted under ``skipped``."""
+    from .apply import apply_check_cards
+    from .segment import drop_raw
+    data = json.loads(path.read_text(), object_hook=_blob_in)
     rotations = {r["sheet_id"]: r["rotate_cw"]
                  for r in data["tables"].get("sheet_orientation", {}).get("rows", [])}
     stats: dict = {}
+    skipped: dict[str, int] = {}
     conn.execute("BEGIN IMMEDIATE")
     try:
+        here = SheetsHere(conn, data.get("passes", {}))
         for t, block in data["tables"].items():
             rows = block["rows"]
             conn.execute(block["ddl"].replace("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", 1))
@@ -460,13 +541,11 @@ def import_results(conn: sqlite3.Connection, path: Path) -> dict:
                 if col not in have:
                     conn.execute(f"ALTER TABLE {t} ADD COLUMN {col}")
             if t == "sheet":
-                # Only ADD missing ones: REPLACE on sheet would cascade-delete
-                # everything that depends on the sheet.
-                cols = list(rows[0].keys()) if rows else []
-                cur = conn.executemany(
-                    f"INSERT OR IGNORE INTO sheet ({', '.join(cols)})"
-                    f" VALUES ({', '.join(':' + c for c in cols)})", rows) if rows else None
-                stats[t] = {"inserted": cur.rowcount if cur else 0}
+                stats[t] = {"inserted": here.add(rows)}
+            sent, rows = len(rows), here.fitting(t, rows)
+            if sent > len(rows):
+                skipped[t] = sent - len(rows)
+            if t == "sheet":
                 continue
             if t == "review_task":
                 cur = conn.executemany(
@@ -502,6 +581,16 @@ def import_results(conn: sqlite3.Connection, path: Path) -> dict:
     except Exception:
         conn.execute("ROLLBACK")
         raise
+    if "seg_line" in data["tables"]:
+        for sheet in data.get("passes", {}):
+            if sheet in here.images and here.replaced(sheet):
+                drop_raw(sheet)         # the files came back before the tables
+    if REPLACE_ALL & set(data["tables"]):
+        apply_check_cards(conn)         # answers given during the job went with the old rows
+    if skipped:
+        stats["skipped"] = skipped
+        stats["note"] = ("rows about sheets that were merged, folded or split here during the"
+                         " job were left out")
     return stats
 
 

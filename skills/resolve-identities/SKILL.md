@@ -123,5 +123,5 @@ metrikon known list
 - `metrikon gaps --root "Given Surname"`: "Check first" lists who acts after being called deceased. It does not
   notice other nonsense, such as a man who is his own grandfather. Look at parents and children yourself.
 - The owner saw each join and split that changed the close family, with the reason in one sentence.
-- No step removed mentions: never `metrikon persons --redo` after decisions
-  ([run-archive](../run-archive/SKILL.md)).
+- After `metrikon persons --redo`: the mentions it lists as kept, and the decisions `metrikon identity` names as
+  being about mentions that are gone, were looked at ([run-archive](../run-archive/SKILL.md)).

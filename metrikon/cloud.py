@@ -630,12 +630,13 @@ def run(conn, kinds: list[str], progress=None, chunk: int = 200,
         f" AND kind IN ({','.join('?' * len(kinds))}) AND {_PROTECTED_SQL}"
         f" ORDER BY line_id", kinds).fetchall()[:limit]
     cache = cache_path()
+    page: dict = {}                   # the sheet image cut last
     st = {"todo": len(rows), "written": 0, "empty": 0, "stopped": None}
     if progress:
         progress(f"{label}: lines to run {len(rows)}")
     for i in range(0, len(rows), chunk):
         part = rows[i:i + chunk]
-        paths = {r[0]: crop_line(conn, r[0]) for r in part}
+        paths = {r[0]: crop_line(conn, r[0], page) for r in part}
         hyp = transcribe_many(list(paths.values()), cache)
         got = json.loads(cache.read_text()) if cache.exists() else {}
         for line_id, old, old_engine in part:

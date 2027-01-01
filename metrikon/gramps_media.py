@@ -29,6 +29,7 @@ import cv2
 
 from .config import cfg
 from .db import DATA, ROOT
+from .lines import crop_line
 
 OUT = DATA / "export" / "gramps-media"
 # Folder of these files inside the Gramps Web media volume (/app/media/<SUB>).
@@ -95,12 +96,15 @@ def build(conn: sqlite3.Connection, docs: set[str], lines: set[str]) -> dict:
             rel = sheet_file(sid)
             if _write(DATA / img, OUT / rel, 2000):
                 out["sheets"][sid] = rel
-    for lid in lines:
-        src = DATA / "lines" / (lid.replace("/", "__") + ".png")
-        if src.exists():
-            rel = line_file(lid)
-            if _write(src, OUT / rel, 1400, 85):
-                out["lines"][lid] = rel
+    page: dict = {}
+    for lid in sorted(lines):
+        try:
+            src = crop_line(conn, lid, page)
+        except (KeyError, FileNotFoundError):       # no such line, or its page is not here
+            continue
+        rel = line_file(lid)
+        if _write(src, OUT / rel, 1400, 85):
+            out["lines"][lid] = rel
     return out
 
 

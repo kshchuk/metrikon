@@ -15,7 +15,11 @@ whatever is not found is dropped.
 """
 from __future__ import annotations
 
+import itertools
+import re
 import sqlite3
+from collections import Counter
+from collections.abc import Callable
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -176,32 +180,154 @@ def extract(conn: sqlite3.Connection, sheet_id: str, doc_type: str, model: str,
     return {"persons": out, "rejected": rej, "note": None}
 
 
-def store(conn: sqlite3.Connection, sheet_id: str, doc_type: str, res: dict, model: str) -> int:
-    conn.execute("DELETE FROM person_mention WHERE sheet_id = ?", (sheet_id,))
-    ids = {}
-    for p in res["persons"]:
-        cur = conn.execute(
-            "INSERT INTO person_mention (sheet_id, doc_type, local_id, name, role, sex,"
-            " line_id, grounded, text_hash, model) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (sheet_id, doc_type, p["local"], p["name"], p["role"], p["sex"], p["line_id"],
-             p["grounded"], p["text_hash"], model))
-        ids[p["local"]] = cur.lastrowid
-        conn.executemany(
-            "INSERT INTO mention_attr (mention_id, kind, value, line_id, grounded)"
-            " VALUES (?,?,?,?,?)",
-            [(cur.lastrowid, a["kind"], a["value"], a["line_id"], a["grounded"])
-             for a in p["attrs"]])
-    for p in res["persons"]:
-        conn.executemany(
+def _skeleton(name: str) -> str:
+    """A name without what a second reading may change: case, punctuation, spelling variants."""
+    from .identity import surname_key
+    return surname_key(re.sub(r"[^\w\s]", "", name))
+
+
+def _alone(mentions: list[tuple[int, dict]], key: Callable[[dict], tuple]) -> dict[tuple, int]:
+    """{key: number of the mention} for the keys that only one mention has."""
+    counts = Counter(key(m) for _, m in mentions)
+    return {key(m): n for n, m in mentions if counts[key(m)] == 1}
+
+
+def same_mentions(old: list[dict], new: list[dict], unique_texts: set[str]) -> dict[int, int]:
+    """Which mentions of a new reading were there before: {index in ``new``: id in ``old``}.
+
+    The same name on the same line, or, where the old line is gone, on the line with the same
+    text (``unique_texts``: hashes of the texts that only one line of the sheet has). The role
+    tells apart two of one name. Two that fit equally well get no id: people's decisions hang on
+    it, and it must not pass to somebody else.
+    """
+    on_line = [m for m in old if m["line_id"]]
+    moved = [m for m in old if not m["line_id"] and m["text_hash"] in unique_texts]
+    found: dict[int, int] = {}
+    for before, place in ((on_line, "line_id"), (moved, "text_hash")):
+        for tie_break in (("role",), ()):
+            def key(m: dict, place=place, tie_break=tie_break) -> tuple:
+                return (m[place], _skeleton(m["name"]), *(m[t] for t in tie_break))
+            was = _alone([(m["id"], m) for m in before if m["id"] not in found.values()], key)
+            now = _alone([(i, m) for i, m in enumerate(new) if i not in found], key)
+            found |= {now[k]: was[k] for k in was.keys() & now.keys()}
+    return found
+
+
+class SheetMentions:
+    """Mentions of a sheet, replaced by a new reading without changing who an id means.
+
+    What people decided refers to mentions by id: ``identity_override``, corrections, cards and
+    the anchors of family testimony. A mention that is found again keeps its id and all of
+    that. One that is not found although people decided about it stays as it is: a model that
+    overlooked somebody must not undo a decision. The caller reports it.
+    """
+
+    def __init__(self, conn: sqlite3.Connection):
+        self.conn = conn
+
+    def replace(self, sheet_id: str, doc_type: str, persons: list[dict],
+                model: str) -> list[dict]:
+        """Returns the mentions that stay although they were not found again."""
+        old = [dict(r) for r in self.conn.execute(
+            "SELECT id, name, role, sex, line_id, text_hash FROM person_mention"
+            " WHERE sheet_id = ? ORDER BY id", (sheet_id,))]
+        before = self._content(sheet_id)
+        found = same_mentions(old, persons, self._unique_texts(sheet_id))
+        referred, decided = self._references()
+        lost = [m for m in old if m["id"] not in found.values()]
+        kept = [m for m in lost if m["id"] in decided]
+        self._delete("person_mention", "id", [m["id"] for m in lost if m["id"] not in decided])
+        top = self.conn.execute("SELECT COALESCE(MAX(id), 0) FROM person_mention").fetchone()[0]
+        # SQLite gives the highest ids out again once they are free.
+        unused = itertools.count(max(referred | {top} | {m["id"] for m in old}) + 1)
+        ids = [found[i] if i in found else next(unused) for i in range(len(persons))]
+        names = {m["id"]: (m["name"], m["sex"]) for m in old}
+        self._delete("mention_name", "mention_id",              # to be normalised anew
+                     [i for i, p in zip(ids, persons)
+                      if i in names and names[i] != (p["name"], p["sex"])])
+        for table in ("mention_attr", "mention_rel"):
+            self._delete(table, "mention_id", list(found.values()))
+        self._write(sheet_id, doc_type, dict(zip(ids, persons)), model)
+        if self._content(sheet_id) != before:                   # the persons are stale now
+            self.conn.execute("DELETE FROM person_link WHERE mention_id IN"
+                              " (SELECT id FROM person_mention WHERE sheet_id = ?)", (sheet_id,))
+        return kept
+
+    def _write(self, sheet_id: str, doc_type: str, persons: dict[int, dict], model: str) -> None:
+        for i, p in persons.items():
+            self.conn.execute(
+                "INSERT INTO person_mention (id, sheet_id, doc_type, local_id, name, role, sex,"
+                " line_id, grounded, text_hash, model) VALUES (?,?,?,?,?,?,?,?,?,?,?)"
+                " ON CONFLICT(id) DO UPDATE SET doc_type = excluded.doc_type,"
+                " local_id = excluded.local_id, name = excluded.name, role = excluded.role,"
+                " sex = excluded.sex, line_id = excluded.line_id, grounded = excluded.grounded,"
+                " text_hash = excluded.text_hash, model = excluded.model",
+                (i, sheet_id, doc_type, p["local"], p["name"], p["role"], p["sex"],
+                 p["line_id"], p["grounded"], p["text_hash"], model))
+            self.conn.executemany(
+                "INSERT INTO mention_attr (mention_id, kind, value, line_id, grounded)"
+                " VALUES (?,?,?,?,?)",
+                [(i, a["kind"], a["value"], a["line_id"], a["grounded"]) for a in p["attrs"]])
+        of_local = {p["local"]: i for i, p in persons.items()}
+        self.conn.executemany(
             "INSERT INTO mention_rel (mention_id, rel, target_id) VALUES (?,?,?)",
-            [(ids[p["local"]], r, ids[t]) for r, t in p["links"]])
+            [(i, r, of_local[t]) for i, p in persons.items() for r, t in p["links"]])
+
+    def _delete(self, table: str, column: str, ids: list[int]) -> None:
+        self.conn.executemany(f"DELETE FROM {table} WHERE {column} = ?", [(i,) for i in ids])
+
+    def _content(self, sheet_id: str) -> list[list[tuple]]:
+        """What identity resolution builds the persons from."""
+        return [[tuple(r) for r in self.conn.execute(
+            f"SELECT {columns} FROM person_mention m {join} WHERE m.sheet_id = ? ORDER BY 1, 2, 3",
+            (sheet_id,))] for columns, join in (
+                ("m.id, m.name, m.role, m.sex", ""),
+                ("a.mention_id, a.kind, a.value", "JOIN mention_attr a ON a.mention_id = m.id"),
+                ("r.mention_id, r.rel, r.target_id", "JOIN mention_rel r ON r.mention_id = m.id"))]
+
+    def _unique_texts(self, sheet_id: str) -> set[str]:
+        texts = Counter(text_hash(ln["text"]) for ln in sheet_lines(self.conn, sheet_id))
+        return {h for h, n in texts.items() if n == 1}
+
+    def _references(self) -> tuple[set[int], set[int]]:
+        """Mention ids that anything refers to, and those that people decided about."""
+        from . import family_known, identity
+        from .decisions import mention_cards
+        identity._ensure_mention_surname(self.conn)
+        decided = family_known.anchors(self.conn) | {i for (i,) in self.conn.execute(
+            "SELECT mention_a FROM identity_override UNION SELECT mention_b FROM identity_override"
+            " UNION SELECT mention_id FROM mention_surname UNION SELECT mention_id FROM mention_fix")}
+        referred = set(decided)
+        for card in mention_cards(self.conn):
+            referred |= card.mentions
+            if card.decided:
+                decided |= card.mentions
+        return referred, decided
+
+
+def store(conn: sqlite3.Connection, sheet_id: str, doc_type: str, res: dict,
+          model: str) -> list[dict]:
+    """Write the reading of a sheet. Returns the mentions that stay although they were not found
+    again, because people decided about them."""
     rej = res.get("rejected") or {}
+    if res.get("note") not in (None, NO_LINES):
+        # The model gave no usable answer: what an earlier run read stays.
+        conn.execute("INSERT OR IGNORE INTO person_run (sheet_id, doc_type, note, model)"
+                     " VALUES (?,?,?,?)", (sheet_id, doc_type, res["note"], model))
+        conn.commit()
+        return []
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")     # no decision may arrive between looking and writing
+    kept = SheetMentions(conn).replace(sheet_id, doc_type, res["persons"], model)
+    note = res.get("note")
+    if kept:
+        note = "not found again, kept: " + ", ".join(str(m["id"]) for m in kept)
     conn.execute(
         "INSERT OR REPLACE INTO person_run (sheet_id, doc_type, n_persons, n_rejected, note,"
         " model) VALUES (?,?,?,?,?,?)",
-        (sheet_id, doc_type, len(res["persons"]), sum(rej.values()), res.get("note"), model))
+        (sheet_id, doc_type, len(res["persons"]), sum(rej.values()), note, model))
     conn.commit()
-    return len(res["persons"])
+    return kept
 
 
 SKIP_TYPES = {"map-sketch", "song", "prayer", "photo"}
@@ -230,7 +356,7 @@ def run(conn: sqlite3.Connection, model: str | None = None, limit: int | None = 
             and (not only or sid in only)]
     if limit:
         todo = todo[:limit]
-    st = {"sheets": 0, "persons": 0, "rejected": 0, "failed": 0}
+    st = {"sheets": 0, "persons": 0, "rejected": 0, "failed": 0, "kept": []}
 
     def one(item):
         sid, dt = item
@@ -238,7 +364,8 @@ def run(conn: sqlite3.Connection, model: str | None = None, limit: int | None = 
 
     with ThreadPoolExecutor(max_workers=workers) as ex:
         for i, (sid, dt, res) in enumerate(ex.map(one, todo), 1):
-            st["persons"] += store(conn, sid, dt, res, tag)
+            st["kept"] += [(m["id"], m["name"], sid) for m in store(conn, sid, dt, res, tag)]
+            st["persons"] += len(res["persons"])
             st["rejected"] += sum((res.get("rejected") or {}).values())
             st["failed"] += bool(res.get("note")) and res["note"] != NO_LINES
             st["sheets"] += 1

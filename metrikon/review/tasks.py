@@ -102,6 +102,9 @@ def build_failed_stitch_tasks(conn: sqlite3.Connection) -> int:
         "  JOIN sheet_pass spa ON spa.scan_pass_id = p.pass_a"
         "  JOIN sheet sha ON sha.id = spa.sheet_id"
         " WHERE p.verdict = 'overlap' AND sha.stitch_state = 'single'"
+        # People have said already that these are two sheets, on a card of another kind.
+        "   AND NOT EXISTS (SELECT 1 FROM human_pair h WHERE h.verdict = 'different'"
+        "        AND h.pass_a IN (p.pass_a, p.pass_b) AND h.pass_b IN (p.pass_a, p.pass_b))"
     ).fetchall()
 
     created = 0

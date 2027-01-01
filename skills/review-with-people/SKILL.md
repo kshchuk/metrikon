@@ -21,7 +21,7 @@ An early mistake spoils everything built on it, so finish one round before you c
 | 3. Yardstick | lines without a draft | `metrikon blocks --eval-unseen <class>` | without it engines cannot be compared |
 | 4. Text | blocks with a draft | `metrikon blocks --groups <class> --blocks 5` | training lines, and correct names |
 | 5. Facts | rejected values, by sheet | `metrikon fact-cards` | only values the machine could not place on the page |
-| 6. People | surnames, same person, deceased but acting, year of a document | `metrikon identity --cards` | needs correct names and years |
+| 6. People | surnames, same person, namesakes in the tree, deceased but acting, year of a document | `metrikon identity --cards` | needs correct names and years |
 | 7. Wording | rejected modern spellings | `metrikon layers --cards` | changes only reading comfort. Last, or never |
 
 ## How many
@@ -58,7 +58,9 @@ Text, surname and fact answers work at once. For everything else `metrikon run` 
 it applies sheets, classes, orientation and identity, and runs what became due. What was *built on* a
 changed text is listed under "After a change" in [run-archive](../run-archive/SKILL.md).
 
-An answer is never lost: decisions are only added, and the latest one counts. If an answer seems to have no
+An answer is never lost: decisions are only added, and the latest one counts. That holds for joined
+sheets too: "different" after "same sheet" takes the sheet apart at the next `run`. What was read on the joined
+image goes with it, so look at `metrikon status` before you run. If an answer seems to have no
 effect, look for a later one on the same card (also a later "don't know", which sets it aside), or for a
 stage that has not run yet.
 

@@ -25,6 +25,7 @@ import json
 import sqlite3
 from collections import Counter
 from functools import lru_cache
+from itertools import combinations
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -606,9 +607,6 @@ class _UF:
 def cluster(conn: sqlite3.Connection, pairs: list[tuple[int, int, float]]) -> dict:
     """Mentions -> persons: Splink >= AUTO, reviewers' decisions, merging of
     parents and spouses, family-context rules."""
-    from .decisions import identity_mark
-    mark = identity_mark(conn)
-    seen = mark.latest()              # before reading them: later ones wait for the next run
     F = {f["unique_id"]: f for f in features(conn)}
     # Sex missing from a mention (a father named only on a receipt) is taken
     # from the given name: otherwise "Paweł (?)" and "Paweł (m)" never met in
@@ -1084,6 +1082,15 @@ def cluster(conn: sqlite3.Connection, pairs: list[tuple[int, int, float]]) -> di
         parts = {f: [x for x in ms if F[x]["father_given"] == f] for f in strong}
         main = strong[0]
         parts[main] += [x for x in ms if F[x]["father_given"] not in parts]
+        # Unless people said it is one person: then one of the fathers is misread.
+        part_of = {x: f for f, xs in parts.items() for x in xs}
+        for a, b, s in over:
+            fa, fb = part_of.get(a), part_of.get(b)
+            if s and fa and fb and fa != fb:
+                part_of.update(dict.fromkeys(parts[fb], fa))
+                parts[fa] += parts.pop(fb)
+        if len(parts) < 2:
+            continue
         del clusters[root]
         for f, xs in parts.items():
             clusters[xs[0]] = xs
@@ -1104,7 +1111,6 @@ def cluster(conn: sqlite3.Connection, pairs: list[tuple[int, int, float]]) -> di
              top("birth_year")))
         conn.executemany("INSERT INTO person_link (mention_id, person_id, how) VALUES (?,?,?)",
                          [(m, cur.lastrowid, how.get(m, "splink")) for m in ms])
-    mark.set(seen)
     conn.commit()
     return {"persons": len(clusters), "multi": sum(len(v) > 1 for v in clusters.values()),
             "uf": uf}
@@ -1156,7 +1162,10 @@ def build_merge_cards(conn: sqlite3.Connection, pairs) -> int:
     from .htr.gt import page_image
     from .db import DATA
     created = 0
+    asked = _asked_pairs(conn)
     for small, big, p, ms, mb in merge_candidates(conn, pairs):
+        if frozenset((small, big)) in asked:
+            continue
         A, B = _person_summary(conn, small), _person_summary(conn, big)
         imgs = []
         for m in (ms, mb):
@@ -1197,6 +1206,23 @@ def build_merge_cards(conn: sqlite3.Connection, pairs) -> int:
     return created
 
 
+def _override(conn: sqlite3.Connection, a: int, b: int, same: int, reviewer: str) -> bool:
+    """A person's "same" or "different" for two mentions. False if one of them is gone, for
+    example with a sheet that was stitched into another one: the decision stays on its card."""
+    return bool(conn.execute(
+        "INSERT OR REPLACE INTO identity_override (mention_a, mention_b, same, reviewer)"
+        " SELECT ?, ?, ?, ? WHERE (SELECT COUNT(*) FROM person_mention WHERE id IN (?, ?)) = 2",
+        (min(a, b), max(a, b), same, reviewer, a, b)).rowcount)
+
+
+def decisions_about_gone_mentions(conn: sqlite3.Connection) -> list[str]:
+    """Answered cards (kind and target) with a mention that is not in the archive any more."""
+    from .decisions import mention_cards
+    there = {i for (i,) in conn.execute("SELECT id FROM person_mention")}
+    return [f"{c.kind} {c.target}" for c in mention_cards(conn)
+            if c.decided and not c.mentions <= there]
+
+
 def apply_merge_decisions(conn: sqlite3.Connection, task_id: int | None = None) -> int:
     """same-person card decisions -> identity_override (wins over automation)."""
     rows = conn.execute(
@@ -1212,10 +1238,7 @@ def apply_merge_decisions(conn: sqlite3.Connection, task_id: int | None = None) 
         if v not in ("same", "diff"):
             continue
         a, b = json.loads(payload)["mentions"]
-        conn.execute(
-            "INSERT OR REPLACE INTO identity_override (mention_a, mention_b, same, reviewer)"
-            " VALUES (?,?,?,?)", (min(a, b), max(a, b), 1 if v == "same" else 0, reviewer))
-        n += 1
+        n += _override(conn, a, b, 1 if v == "same" else 0, reviewer)
     conn.commit()
     return n
 
@@ -1597,11 +1620,8 @@ def apply_dead_alive_decisions(conn: sqlite3.Connection, task_id: int | None = N
         v, p = json.loads(verdict), json.loads(payload)
         ans = v.get("answer") if isinstance(v, dict) else None
         if ans == "namesakes":
-            for m in p["later_mentions"]:
-                a, b = sorted((p["dead_mention"], m))
-                conn.execute("INSERT OR REPLACE INTO identity_override (mention_a, mention_b, same,"
-                             " reviewer) VALUES (?,?,0,?)", (a, b, reviewer))
-            n += 1
+            n += sum(_override(conn, p["dead_mention"], m, 0, reviewer)
+                     for m in p["later_mentions"]) > 0
         elif ans == "same":
             conn.execute("UPDATE person_mention SET role = 'mentioned' WHERE id = ?"
                          " AND role = 'deceased'", (p["dead_mention"],))
@@ -1887,18 +1907,42 @@ def _relatives(conn, person_id: int) -> dict:
     return {k: ", ".join(x for x, _ in v.most_common(4)) or "—" for k, v in out.items()}
 
 
-def build_namesake_cards(conn: sqlite3.Connection, tree: set[int], min_mentions: int = 2) -> int:
+def _in_tree(conn: sqlite3.Connection) -> list[int]:
+    """Persons with a family link to another person: those gedcom.export starts from."""
+    from .gedcom import CHILD_RELS, PARENT_RELS, SPOUSE_RELS
+    family = sorted(PARENT_RELS | CHILD_RELS | SPOUSE_RELS)
+    return sorted({p for pair in conn.execute(
+        "SELECT la.person_id, lb.person_id FROM mention_rel r"
+        "  JOIN person_link la ON la.mention_id = r.mention_id"
+        "  JOIN person_link lb ON lb.mention_id = r.target_id"
+        f" WHERE la.person_id <> lb.person_id AND r.rel IN ({','.join('?' * len(family))})",
+        family) for p in pair})
+
+
+def _asked_pairs(conn: sqlite3.Connection) -> set[frozenset[int]]:
+    """Pairs of persons that a card already asks about or people already decided about.
+
+    Both are kept by mention, because person numbers change with every run."""
+    from .decisions import mention_cards
+    person = dict(conn.execute("SELECT mention_id, person_id FROM person_link"))
+    groups = [c.mentions for c in mention_cards(conn)]
+    groups += [tuple(r) for r in conn.execute("SELECT mention_a, mention_b FROM identity_override")]
+    return {frozenset(pair) for g in groups
+            for pair in combinations({person[m] for m in g if m in person}, 2)}
+
+
+def build_namesake_cards(conn: sqlite3.Connection, min_mentions: int = 2) -> int:
     """Pairs of persons in the tree with the same given name and surname that
     the machine did not merge (different fathers, too few features): "Jan
     Nowak, son of Paweł (30)" vs "son of Piotr (19, b. 1887)". A reviewer
     decides; the answer goes to identity_override, as with same-person.
     Pairs the machine would never merge anyway (birth years more than 5 apart,
-    "deceased" before the other acts) are not asked."""
+    "deceased" before the other acts) are not asked, and no pair is asked twice."""
     from .htr.gt import block_image
     from .db import DATA
     P = {r["id"]: dict(r) for r in conn.execute("SELECT * FROM person")}
     groups: dict[tuple, list[int]] = {}
-    for pid in tree:
+    for pid in _in_tree(conn):
         p = P.get(pid)
         if p and p["given"] and p["surname"] and p["n_mentions"] >= min_mentions:
             groups.setdefault((p["given"], p["surname"]), []).append(pid)
@@ -1933,7 +1977,11 @@ def build_namesake_cards(conn: sqlite3.Connection, tree: set[int], min_mentions:
     def caption(m, tag):
         return f"{tag}: “{conn.execute('SELECT name FROM person_mention WHERE id = ?', (m[0],)).fetchone()[0]}”"
 
-    def compatible(a, b):
+    asked = _asked_pairs(conn)
+
+    def to_ask(a, b):
+        if frozenset((a, b)) in asked:
+            return False
         ba, bb = P[a]["birth_year"], P[b]["birth_year"]
         if ba and bb and abs(ba - bb) > 5:
             return False
@@ -1956,7 +2004,7 @@ def build_namesake_cards(conn: sqlite3.Connection, tree: set[int], min_mentions:
         others = [i for i in ids if i not in anchors]
         for i, a in enumerate(anchors):          # two big ones: the same or namesakes
             for b in anchors[i + 1:]:
-                if not compatible(a, b):
+                if not to_ask(a, b):
                     continue
                 (ma, ia), (mb, ib) = card_imgs(a), card_imgs(b)
                 if not ia or not ib:
@@ -1982,10 +2030,11 @@ def build_namesake_cards(conn: sqlite3.Connection, tree: set[int], min_mentions:
                 }
                 cur = conn.execute("INSERT OR IGNORE INTO review_task (kind, target, payload, leverage)"
                                    " VALUES ('same-person', ?, ?, 75)",
-                                   (f"ns:{min(a, b)}-{max(a, b)}", json.dumps(payload, ensure_ascii=False)))
+                                   ("{}-{}".format(*sorted(payload["mentions"])),
+                                    json.dumps(payload, ensure_ascii=False)))
                 created += cur.rowcount
         for o in others:                         # a small one: which of the big ones
-            cands = [a for a in anchors if compatible(o, a)]
+            cands = [a for a in anchors if to_ask(o, a)]
             if not cands:
                 continue
             mo, io = card_imgs(o)
@@ -2017,7 +2066,7 @@ def build_namesake_cards(conn: sqlite3.Connection, tree: set[int], min_mentions:
             }
             cur = conn.execute("INSERT OR IGNORE INTO review_task (kind, target, payload, leverage)"
                                " VALUES ('which-person', ?, ?, 62)",
-                               (f"wp:{o}", json.dumps(payload, ensure_ascii=False)))
+                               (f"m{mo[0][0]}", json.dumps(payload, ensure_ascii=False)))
             created += cur.rowcount
     conn.commit()
     return created
@@ -2042,9 +2091,6 @@ def apply_which_person(conn: sqlite3.Connection, task_id: int | None = None) -> 
             pairs = [(m, p["anchors"][v[1:]], 1)]
         elif v == "sep":
             pairs = [(m, x, 0) for x in p["anchors"].values()]
-        for a, b, same in pairs:
-            conn.execute("INSERT OR REPLACE INTO identity_override (mention_a, mention_b, same,"
-                         " reviewer) VALUES (?,?,?,?)", (min(a, b), max(a, b), same, reviewer))
-        n += bool(pairs)
+        n += sum(_override(conn, a, b, same, reviewer) for a, b, same in pairs) > 0
     conn.commit()
     return n

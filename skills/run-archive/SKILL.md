@@ -66,10 +66,10 @@ Steps 1 to 7 cost machine time. Steps 8 and 9 send text, and for `persons` the p
 
 ## What not to do
 
-- **No `persons --redo` once people have decided who is who.** Every mention gets a new number; the
-  "same" and "different" decisions and the anchors of `known` hang on the old ones and are gone.
-  So correct the reading *before* `persons`. If it cannot be avoided: snapshot, tell the owner what is
-  lost, count `identity_override` before and after.
+- **`persons --redo` is allowed, but read what it prints.** A mention that is found again on its line keeps its
+  number, so "same", "different" and the anchors of `known` stay. One that people decided about and the model
+  overlooks this time is kept and listed: look at those sheets. Correct the reading first all the same, the
+  better text is the reason to read again. Snapshot before.
 - **No edits in machine tables** to fix a value. The next run brings the error back. Answer the card,
   correct the class or the line in the review site, or use `known`.
 - No guessing for the owner. An unanswered card is a correct state of the archive.
