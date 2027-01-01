@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] - 2027-01-01
+
+### Fixed
+
+- `persons --redo` keeps the number of every mention it finds again, so "same person", "different people" and the anchors of `known` survive; what people decided about and the model overlooks is kept and listed. A refused answer of the model deletes nothing.
+- `apply-human` puts a transcription only on the line it was typed for, also when the lines of the sheet were numbered anew; cards whose line is gone are listed. Moved lines get new pictures, in the Gramps export too.
+- Decisions that arrive while `identity` runs stay waiting for the next run, and decisions about mentions that are gone no longer stop it.
+- `identity --cards` asks about namesakes in the tree, and "same person" holds even when the papers give two names of the father.
+- Results of a worker no longer fail, and no longer bring back sheets that were merged, folded or split on the hub during the job: what belongs to them is left out and counted. `templates` jobs can return their results.
+- Stitching never drops a page silently: a pass is placed through any neighbour that is placed already, and a group that cannot be aligned completely is stacked (when people joined it) or reported.
+- `apply` takes a stitched sheet apart when people change their mind ("different" after "same sheet", "split it back"). The newest answer counts; what was read on the glued image goes with it, and answers about the single pages return.
+- Answers about rejected values and spellings that arrive through sync are applied by `metrikon run` and `sync`, without an extra command. Pages called different are not asked about again.
+- "Yes" on a card about a rejected value confirms exactly that value: the card no longer goes by a number that the database gives out again. A corrected spelling is used only while the line has the text the person saw.
+
 ## [0.4.0] - 2027-01-01
 
 ### Added
@@ -93,7 +107,8 @@ Initial public release.
 - Review site: `queue`, `serve` and `invite` provide a multi-user web queue with invite links or a trusted reverse-proxy header.
 - Distribution: `job`, `worker` and `sync` let an always-on hub keep the data while a GPU or Apple-silicon worker pulls heavy jobs over SSH.
 
-[Unreleased]: https://github.com/kshchuk/metrikon/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/kshchuk/metrikon/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/kshchuk/metrikon/releases/tag/v0.4.1
 [0.4.0]: https://github.com/kshchuk/metrikon/releases/tag/v0.4.0
 [0.3.0]: https://github.com/kshchuk/metrikon/releases/tag/v0.3.0
 [0.2.0]: https://github.com/kshchuk/metrikon/releases/tag/v0.2.0
