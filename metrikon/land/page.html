@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="@@lang@@">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>@@title@@</title>
+<style>/*
+@@leaflet_licence@@*/
+@@leaflet_css@@
+</style>
+<style>
+/* Colours and signs come from hand-coloured cadastral sheets: meadow green, ink, and carmine for
+   what belongs to the plots. Carmine means "a plot of the family" and nothing else. */
+:root {
+  --ink: #1d2521; --quiet: #4a5750; --paper: #fcfdfb; --meadow: #e9f0e1; --rule: #c3cfc0;
+  --plot: #ad0f3a; --action: #0a5263; --doubt: #6b4200; --doubt-wash: #fbf0d6;
+  --serif: "PT Serif", Constantia, Cambria, Georgia, "Noto Serif", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: grid; grid-template-columns: clamp(380px, 36vw, 520px) 1fr;
+  color: var(--ink); background: var(--paper); font: 17px/1.5 var(--sans);
+}
+h1, h2, h3, p, ol, ul, dl, dd, fieldset { margin: 0; padding: 0; border: 0; }
+ol, ul { list-style: none; }
+h1, h2, h3 { font-family: var(--serif); font-weight: 700; line-height: 1.25; text-wrap: balance; }
+h1 { font-size: 29px; }
+h2 { font-size: 21px; }
+h3 { font-size: 18px; }
+h1[tabindex="-1"]:focus { outline: none; }
+a { color: var(--action); text-underline-offset: 3px; }
+button, input, select { font: inherit; color: inherit; }
+button, select {
+  min-height: 44px; padding: 8px 14px; background: #fff; border: 1px solid #7d8c81;
+  border-radius: 4px; cursor: pointer;
+}
+button { color: var(--action); font-weight: 600; }
+button:hover { background: var(--meadow); }
+:focus-visible { outline: 3px solid var(--action); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.quiet { color: var(--quiet); font-size: 16px; }
+.sign { flex: none; width: 26px; height: 26px; }
+
+/* ---- the left side */
+#side {
+  overflow-y: auto; height: 100vh; height: 100dvh; padding: 24px 26px 32px;
+  border-right: 1px solid var(--rule); overflow-wrap: break-word;
+}
+#side > * > * + * { margin-top: 14px; }
+.sheet-title { padding-bottom: 14px; border-bottom: 5px double var(--ink); }
+.sheet-title p { margin-top: 8px; }
+.search input {
+  width: 100%; min-height: 48px; margin-top: 4px; padding: 8px 12px; background: #fff;
+  border: 1px solid #7d8c81; border-radius: 4px;
+}
+.search label { font-weight: 600; }
+.signs { padding: 10px 14px 12px; background: var(--meadow); border-radius: 4px; }
+.signs ul {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 2px 14px;
+}
+.signs li { display: flex; gap: 8px; align-items: center; font-size: 16px; }
+.signs p { font-weight: 600; font-size: 16px; }
+.group { padding-top: 10px; }
+.group h2, .area-name { font-style: italic; }
+.card {
+  display: flex; gap: 12px; padding: 11px 4px; border-top: 1px solid var(--rule);
+  color: inherit; text-decoration: none;
+}
+.group > :not(.card) + .card { margin-top: 8px; }
+.card:hover { background: var(--meadow); }
+.card b { display: block; font: 700 18px/1.3 var(--serif); }
+.card .sign { margin-top: 1px; }
+.no { color: var(--plot); font-weight: 600; font-variant-numeric: tabular-nums; }
+.back { display: inline-block; padding: 6px 0; }
+.facts { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; }
+.facts dt { color: var(--quiet); }
+.facts dd { min-width: 0; }
+.where {
+  display: flex; gap: 12px; padding: 14px 16px 16px; background: var(--meadow); border-radius: 4px;
+}
+.where p { margin-top: 5px; }
+.where button { margin-top: 12px; }
+.steps li.step {
+  position: relative; padding: 0 0 22px 26px; border-left: 2px solid var(--rule); margin-left: 7px;
+}
+.steps li.step:last-child { border-color: transparent; padding-bottom: 4px; }
+/* A full dot is a step somebody compared with the scan, an empty one is not. */
+.steps li.step::before {
+  content: ""; position: absolute; left: -9px; top: 4px; width: 16px; height: 16px;
+  border: 3px solid var(--ink); border-radius: 50%; background: var(--paper);
+}
+.steps li.compared::before { background: var(--ink); }
+.steps li.step > * + * { margin-top: 5px; }
+.deal { font: 19px/1.4 var(--serif); }
+.deal span[aria-hidden] { color: var(--quiet); }
+.steps .facts { font-size: 16px; }
+.doubts {
+  padding: 8px 12px 10px; background: var(--doubt-wash); color: var(--doubt); border-radius: 4px;
+  font-size: 16px;
+}
+.doubts li { margin-left: 18px; list-style: disc; }
+.note { font: 18px/1.55 var(--serif); }
+.pre { white-space: pre-line; }
+footer {
+  margin-top: 34px; padding-top: 12px; border-top: 1px solid var(--ink); font-size: 15px;
+  color: var(--quiet);
+}
+
+/* ---- the map */
+#place { position: relative; height: 100vh; height: 100dvh; overflow: hidden; }
+#map {
+  position: absolute; width: 100%; height: 100%; background: #e3e8de;
+  font: 15px/1.4 var(--sans);
+}
+.no-map { display: block; }
+.no-map #place { display: none; }
+.no-map #side { max-width: 760px; margin: 0 auto; border: 0; }
+.leaflet-container .leaflet-control-attribution { font-size: 13px; }
+.mark { display: grid; place-items: center; }
+.mark .sign {
+  width: 32px; height: 32px; filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 1px #fff);
+}
+.mark.current .sign { width: 42px; height: 42px; }
+.field span {
+  position: absolute; transform: translate(-50%, -50%); padding: 1px 9px; white-space: nowrap;
+  font: italic 700 17px/1.4 var(--serif); color: var(--ink); background: rgba(255, 255, 255, .86);
+  border-radius: 3px; cursor: pointer;
+}
+.field.current span { background: var(--ink); color: #fff; }
+.field:focus-visible { outline: none; }
+.field:focus-visible span { outline: 3px solid var(--action); outline-offset: 2px; }
+.leaflet-tooltip.name {
+  padding: 4px 10px; border: 0; color: var(--ink); font: 700 16px/1.3 var(--serif);
+}
+#panel {
+  position: absolute; z-index: 1000; top: 12px; right: 12px; width: 300px;
+  max-height: calc(100% - 24px);
+  overflow-y: auto; background: var(--paper); border-radius: 4px;
+  box-shadow: 0 1px 7px rgba(20, 30, 24, .4);
+  font-size: 16px;
+}
+#panel:not([open]) { width: auto; }
+#panel summary { padding: 11px 16px; font: 700 17px/1.3 var(--serif); cursor: pointer; }
+#panel > div { padding: 0 16px 14px; }
+#panel fieldset { padding-top: 10px; }
+#panel fieldset + fieldset { margin-top: 12px; border-top: 1px solid var(--rule); }
+#panel legend { float: left; width: 100%; font-weight: 600; }
+#panel legend + * { clear: both; }
+#panel label.choice {
+  display: flex; gap: 10px; align-items: baseline; padding: 6px 0; cursor: pointer;
+}
+#panel input { accent-color: var(--action); flex: none; }
+#panel input[type=range], #panel select, #panel button {
+  display: block; width: 100%; margin: 4px 0 8px;
+}
+#panel p { margin-top: 4px; font-size: 15px; color: var(--quiet); }
+#notice {
+  position: absolute; z-index: 950; left: 12px; bottom: 30px;
+  max-width: min(400px, calc(100% - 24px));
+  padding: 9px 14px; background: var(--doubt-wash); color: var(--doubt); border-radius: 4px;
+  box-shadow: 0 1px 5px rgba(20, 30, 24, .35); font-size: 16px;
+}
+#notice:empty { display: none; }
+#bigger { display: none; }
+#swipe {
+  position: absolute; z-index: 900; top: 0; bottom: 0; width: 48px; margin-left: -24px;
+  cursor: ew-resize; touch-action: none;
+}
+#swipe::before {
+  content: ""; position: absolute; left: 22px; top: 0; bottom: 0; width: 4px; background: #fff;
+  box-shadow: 0 0 4px rgba(0, 0, 0, .7);
+}
+#swipe::after {
+  content: "‹ ›"; position: absolute; top: 66%; width: 48px; height: 48px;
+  display: grid; place-items: center; background: #fff; border-radius: 50%; color: var(--action);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, .55); font: 700 22px/1 var(--sans);
+}
+.half {
+  position: absolute; z-index: 890; bottom: 34px; max-width: 40%; padding: 4px 11px;
+  background: rgba(252, 253, 251, .94); border-radius: 3px; font-size: 16px;
+}
+#half-left { left: 12px; }
+#half-right { right: 12px; }
+#swipe:focus-visible { outline: none; }
+#swipe:focus-visible::after { outline: 3px solid var(--action); outline-offset: 2px; }
+#swipe[hidden], .half[hidden] { display: none; }
+
+@media (max-width: 800px) {
+  body { display: flex; flex-direction: column; }
+  #place { order: -1; flex: none; height: 44vh; height: 44dvh; }
+  .big-map #place { height: 82vh; height: 82dvh; }
+  #side { flex: 1; min-height: 0; height: auto; border: 0; padding: 16px 16px 28px; }
+  h1 { font-size: 25px; }
+  #panel {
+    top: 8px; right: 8px; width: min(300px, calc(100% - 66px)); max-height: calc(100% - 16px);
+  }
+  #bigger {
+    display: block; position: absolute; z-index: 880; left: 8px; bottom: 46px;
+    box-shadow: 0 1px 5px rgba(20, 30, 24, .35);
+  }
+  #notice {
+    left: 8px; bottom: 98px; max-width: calc(100% - 16px); padding: 5px 12px; font-size: 15px;
+  }
+  .half { font-size: 15px; }
+  #half-left { left: 8px; bottom: 98px; }
+  #half-right { right: 8px; bottom: 46px; }
+}
+</style>
+</head>
+<body>
+<main id="side"></main>
+<section id="place">
+  <div id="map"></div>
+  <div class="half" id="half-left" hidden></div>
+  <div class="half" id="half-right" hidden></div>
+  <div id="swipe" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100" hidden></div>
+  <div id="notice" role="status"></div>
+  <button id="bigger" type="button"></button>
+  <details id="panel"><summary></summary><div></div></details>
+</section>
+<noscript><p>@@noscript@@</p></noscript>
+
+<!-- One sign per certainty. The list, the story and the map all use the same four. -->
+<template id="sign-exact"><svg class="sign" viewBox="0 0 26 26" aria-hidden="true">
+  <circle cx="13" cy="13" r="9.5" fill="#fff" fill-opacity=".6" stroke="#ad0f3a" stroke-width="3"/>
+  <circle cx="13" cy="13" r="4.5" fill="#ad0f3a"/>
+</svg></template>
+<template id="sign-likely"><svg class="sign" viewBox="0 0 26 26" aria-hidden="true">
+  <circle cx="13" cy="13" r="10" fill="#fff" fill-opacity=".35" stroke="#ad0f3a"
+    stroke-width="2.6" stroke-dasharray="4.4 3.45"/>
+</svg></template>
+<template id="sign-field"><svg class="sign" viewBox="0 0 26 26" aria-hidden="true">
+  <rect x="1" y="5" width="24" height="16" rx="2" fill="#fff" stroke="#8a978d"/>
+  <text x="13" y="17.5" text-anchor="middle" font-family="Georgia, serif" font-style="italic"
+    font-weight="700" font-size="13" fill="#1d2521">abc</text>
+</svg></template>
+<template id="sign-unknown"><svg class="sign" viewBox="0 0 26 26" aria-hidden="true">
+  <text x="13" y="20" text-anchor="middle" font-family="Georgia, serif" font-weight="700"
+    font-size="20" fill="#4a5750">?</text>
+</svg></template>
+
+<script type="application/json" id="data">@@data@@</script>
+<script>
+@@leaflet_js@@
+</script>
+<script type="module">
+/* Everything shown is built from text nodes, never from markup: names and notes come from files. */
+const el = (tag, props = {}, ...kids) => {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (key.includes('-')) node.setAttribute(key, value);
+    else node[key] = value;
+  }
+  node.append(...kids.flat(Infinity).filter(k => k != null && k !== ''));
+  return node;
+};
+const byId = id => document.getElementById(id);
+const sign = certainty => byId('sign-' + certainty).content.firstElementChild.cloneNode(true);
+const facts = rows => rows.length
+  ? el('dl', { className: 'facts' }, rows.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)])) : '';
+const isPhone = () => innerWidth <= 800;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- the left side ---------- */
+
+/* Finds plots by the words of their story, without minding accents or word endings. */
+class Search {
+  constructor(data) {
+    this.texts = new Map(data.plots.map(p => {
+      const area = data.areas.find(a => a.id === p.area);
+      const values = rows => rows.map(row => row[1]);
+      const steps = p.steps.flatMap(
+        s => [s.date, s.kind, s.from, s.to, s.note, ...values(s.rows), ...s.doubts]);
+      const words = [p.title, p.note, area?.name, ...p.where, ...values(p.facts), ...p.people];
+      return [p.id, Search.plain([...words, ...steps].join(' '))];
+    }));
+  }
+  static plain(text) {
+    return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ł/g, 'l');
+  }
+  has(plot, query) {
+    const text = this.texts.get(plot.id);
+    return Search.plain(query).split(/\s+/).filter(Boolean).every(word => {
+      // A number is looked up from its first digit: 101 must not find 2101.
+      if (/^\d/.test(word)) return new RegExp('(^|\\D)' + word.replace(/\W/g, '\\$&')).test(text);
+      return text.includes(word.length > 4 ? word.slice(0, -1) : word);
+    });
+  }
+}
+
+class PlotCard {
+  constructor(data) { this.data = data; }
+  render(plot) {
+    const { words, certainty } = this.data;
+    const number = plot.parcels ? words.parcel_no + ' ' + plot.parcels : '';
+    const rest = [plot.size, plot.years].filter(Boolean).join(' · ');
+    return el('a', { className: 'card', href: '#p-' + plot.id }, sign(plot.certainty),
+      el('span', {}, el('b', {}, plot.title), el('span', { className: 'no' }, number),
+        el('span', { className: 'quiet' }, number && rest ? ' · ' + rest : rest),
+        el('span', { className: 'sr' }, ', ' + certainty[plot.certainty])));
+  }
+}
+
+class ListView {
+  constructor(data, card) {
+    this.data = data;
+    this.card = card;
+    this.search = new Search(data);
+    this.query = '';
+  }
+  render() {
+    const { title, about, words } = this.data;
+    const results = el('div'), count = el('p', { className: 'quiet', role: 'status' });
+    const fill = () => {
+      const found = this.data.plots.filter(p => this.search.has(p, this.query));
+      count.textContent = !this.query.trim() ? ''
+        : found.length ? words.found.replace('{n}', found.length) : words.nothing;
+      results.replaceChildren(...this.groups(found));
+    };
+    const input = el('input', {
+      type: 'search', id: 'query', placeholder: words.search_hint, value: this.query,
+      oninput: () => { this.query = input.value; fill(); } });
+    fill();
+    return el('div', {},
+      el('header', { className: 'sheet-title' }, el('h1', { tabIndex: -1 }, title),
+        about ? el('p', { className: 'pre' }, about) : ''),
+      this.signs(),
+      el('div', { className: 'search' }, el('label', { htmlFor: 'query' }, words.search), input),
+      count, results);
+  }
+  signs() {
+    const { certainty, plots, words } = this.data;
+    const used = Object.keys(certainty).filter(c => plots.some(p => p.certainty === c));
+    return used.length ? el('div', { className: 'signs' }, el('p', {}, words.signs),
+      el('ul', {}, used.map(c => el('li', {}, sign(c), certainty[c])))) : '';
+  }
+  groups(plots) {
+    const { areas, words } = this.data;
+    return [...areas, null].map(area => {
+      const own = plots.filter(p => p.area === (area ? area.id : ''));
+      if (!own.length) return '';
+      const name = area ? el('a', { href: '#a-' + area.id }, area.name) : words.no_area;
+      return el('section', { className: 'group' }, areas.length ? el('h2', {}, name) : '',
+        own.map(p => this.card.render(p)));
+    }).filter(Boolean);
+  }
+}
+
+class AreaView {
+  constructor(data, card) { this.data = data; this.card = card; }
+  render(area) {
+    const { words, plots } = this.data, own = plots.filter(p => p.area === area.id);
+    return el('div', {}, el('a', { className: 'back', href: '#' }, '← ' + words.back),
+      el('h1', { className: 'area-name', tabIndex: -1 }, area.name),
+      area.community ? el('p', { className: 'quiet' }, area.community) : '',
+      area.note ? el('p', { className: 'note pre' }, area.note) : '',
+      el('p', { className: 'quiet' }, words.area_text),
+      !own.length ? el('p', {}, words.area_empty) : el('section', { className: 'group' },
+        el('h3', {}, words.area_plots), own.map(p => this.card.render(p))));
+  }
+}
+
+class StoryView {
+  constructor(data, showOnMap) { this.data = data; this.showOnMap = showOnMap; }
+  render(plot) {
+    const { words } = this.data;
+    return el('div', {}, el('a', { className: 'back', href: '#' }, '← ' + words.back),
+      el('h1', { tabIndex: -1 }, plot.title),
+      facts(plot.facts),
+      this.where(plot),
+      plot.note ? el('p', { className: 'note pre' }, plot.note) : '',
+      plot.steps.length ? [el('h2', {}, words.steps),
+        el('ol', { className: 'steps' }, plot.steps.map(s => this.step(s)))] : '',
+      plot.people.length ? [el('h2', {}, words.people),
+        el('ul', {}, plot.people.map(name => el('li', {}, name)))] : '');
+  }
+  where(plot) {
+    const { words } = this.data;
+    const show = el('button', { type: 'button', onclick: () => this.showOnMap(plot) }, words.show);
+    return el('section', { className: 'where' }, sign(plot.certainty), el('div', {},
+      el('h3', {}, words.where), plot.where.filter(Boolean).map(text => el('p', {}, text)),
+      plot.drawing || plot.named ? show : ''));
+  }
+  step(step) {
+    const { words } = this.data;
+    return el('li', { className: 'step' + (step.checked ? ' compared' : '') },
+      el('h3', {}, step.date + ' · ' + step.kind),
+      this.deal(step),
+      step.note ? el('p', { className: 'pre' }, step.note) : '',
+      el('p', { className: 'quiet' }, step.checked ? words.compared : words.not_compared),
+      step.doubts.length ? el('div', { className: 'doubts' }, words.doubts + ':',
+        el('ul', {}, step.doubts.map(text => el('li', {}, text)))) : '');
+  }
+  deal(step) {
+    const { words } = this.data;
+    if (!step.from || !step.to) {
+      const one = step.from ? [words.from, step.from] : [words.to, step.to];
+      return facts(one[1] ? [one, ...step.rows] : step.rows);
+    }
+    return [el('p', { className: 'deal' }, step.from, el('span', { 'aria-hidden': 'true' }, ' → '),
+      el('span', { className: 'sr' }, ', ' + words.to + ': '), step.to), facts(step.rows)];
+  }
+}
+
+/* ---------- the map ---------- */
+
+/* One line on the map for what could not be loaded. */
+class Notice {
+  constructor(node) { this.node = node; this.texts = new Map(); }
+  set(topic, text) {
+    text ? this.texts.set(topic, text) : this.texts.delete(topic);
+    this.node.textContent = [...this.texts.values()].join(' ');
+  }
+}
+
+/* Two kinds of maps to look at, both with title, notes and layer(). */
+class Tiles {
+  constructor(tiles, words, notice) {
+    Object.assign(this, { tiles, words, notice, title: tiles.title, notes: [] });
+  }
+  layer(pane) {
+    let loaded = 0;
+    const { url, max_zoom: maxNativeZoom, attribution } = this.tiles;
+    return L.tileLayer(url, { pane, maxZoom: 19, maxNativeZoom, attribution })
+      .on('loading', () => { loaded = 0; })
+      .on('tileload', () => { loaded++; })
+      .on('load', () => this.notice.set('tiles', loaded ? '' : this.words.offline));
+  }
+}
+class Sheet {
+  constructor(sheet, words, notice) {
+    Object.assign(this, { sheet, words, notice, title: sheet.title, notes: sheet.notes });
+  }
+  layer(pane) {
+    const { file, bounds, attribution } = this.sheet;
+    return L.imageOverlay(file, bounds, { pane, attribution, alt: this.title })
+      .on('error', () => this.notice.set('sheets', this.words.sheet_missing));
+  }
+}
+
+/* Leaflet lets the keyboard reach a marker, but does nothing on Enter. */
+const onOpen = (marker, open) => marker.on('click', open)
+  .on('keypress', e => { if (e.originalEvent.key === 'Enter') open(); });
+
+/* A plot on the map. Only plots with a drawing get here; the builder of the page decides which. */
+class PlotMark {
+  constructor(plot, open) {
+    const { at, radius, outline } = plot.drawing, likely = plot.certainty === 'likely';
+    this.plot = plot;
+    this.bounds = outline.length ? L.latLngBounds(outline)
+      : L.latLng(at).toBounds(2 * (radius || 150));
+    const line = { color: '#ad0f3a', weight: 3.5, fillOpacity: likely ? .05 : .22,
+      dashArray: likely ? '9 8' : null };
+    const halo = { color: '#fff', weight: 7, opacity: .8, fill: false, interactive: false };
+    const shapes = style => [outline.length ? L.polygon(outline, style) : null,
+      radius ? L.circle(at, { ...style, radius }) : null].filter(Boolean);
+    this.shape = L.featureGroup([...shapes(halo), ...shapes(line)]);
+    this.hasShape = this.shape.getLayers().length > 0;
+    const icon = L.divIcon({ className: 'mark', iconSize: [44, 44],
+      html: el('span', {}, sign(plot.certainty), el('span', { className: 'sr' }, plot.title)) });
+    this.sign = L.marker(this.bounds.getCenter(), { icon });
+    const name = () => el('span', {}, plot.title);
+    this.shape.on('click', open).bindTooltip(name, { className: 'name', sticky: true });
+    onOpen(this.sign, open)
+      .bindTooltip(name, { className: 'name', direction: 'top', offset: [0, -20] });
+  }
+  /* Far away an outline is too small to see, so the sign stands for it; close by the sign would
+     look like a point somebody knows, so it goes as soon as the shape can be seen. */
+  draw(map) {
+    const a = map.latLngToContainerPoint(this.bounds.getNorthWest());
+    const b = map.latLngToContainerPoint(this.bounds.getSouthEast());
+    this.visible = this.hasShape && Math.max(b.x - a.x, b.y - a.y) > 36;
+    this.visible ? this.shape.addTo(map) : this.shape.remove();
+    this.visible ? this.sign.remove() : this.sign.addTo(map);
+  }
+  /* Above the shape or the sign, so that the name does not cover the place. */
+  putName(tooltip, map) {
+    const { lat, lng } = this.bounds.getCenter();
+    tooltip.options.offset = [0, this.visible ? -6 : -20];
+    tooltip.setContent(el('span', {}, this.plot.title))
+      .setLatLng([this.visible ? this.bounds.getNorth() : lat, lng]).addTo(map);
+  }
+  select(on) { this.sign.getElement()?.classList.toggle('current', on); }
+}
+
+class MapView {
+  constructor(data, sheets, open) {
+    const { words } = data;
+    this.map = L.map('map', {
+      zoomControl: false, maxZoom: 19, zoomAnimation: !calm, fadeAnimation: !calm });
+    L.control.zoom({ zoomInTitle: words.zoom_in, zoomOutTitle: words.zoom_out }).addTo(this.map);
+    L.control.scale({ imperial: false, position: 'topleft' }).addTo(this.map);
+    this.marks = data.plots.filter(p => p.drawing)
+      .map(p => new PlotMark(p, () => open('p-' + p.id)));
+    this.fields = new Map(data.areas.map(
+      area => [area.id, { area, label: this.label(area, () => open('a-' + area.id)) }]));
+    this.name = L.tooltip({ permanent: true, direction: 'top', className: 'name' });
+    this.home = L.latLngBounds([]);
+    for (const a of data.areas) this.home.extend(MapView.around(a));
+    for (const m of this.marks) this.home.extend(m.bounds);
+    if (!this.home.isValid()) for (const s of sheets) this.home.extend(s.sheet.bounds);
+    this.fit(this.home, 15, false);
+    this.fields.forEach(f => f.label.addTo(this.map));
+    this.map.on('zoomend', () => this.draw());
+    this.draw();
+    new ResizeObserver(() => this.map.invalidateSize()).observe(this.map.getContainer());
+  }
+  static around(area) { return L.latLng(area.at).toBounds(2 * (area.radius || 800)); }
+  label(area, open) {
+    const html = el('span', {}, area.name);
+    const icon = L.divIcon({ className: 'field', iconSize: [0, 0], html });
+    return onOpen(L.marker(area.at, { icon }), open);
+  }
+  draw() {
+    for (const m of this.marks) { m.draw(this.map); m.select(m === this.current); }
+    this.current ? this.current.putName(this.name, this.map) : this.name.remove();
+  }
+  fit(bounds, maxZoom, animate) {
+    const panel = byId('panel'), covered = panel.open && !isPhone() ? panel.offsetWidth + 12 : 0;
+    this.map.fitBounds(bounds, { maxZoom, animate,
+      paddingTopLeft: [40, 64], paddingBottomRight: [40 + covered, 40] });
+  }
+  /* A plot without a drawing leads at most to the name of its field. */
+  showPlot(plot, animate) {
+    this.select(this.marks.find(m => m.plot === plot), plot.named ? plot.area : null);
+    if (this.current) this.fit(this.current.bounds, 16, animate);
+    else if (plot.named) this.fit(MapView.around(this.fields.get(plot.area).area), 15, animate);
+  }
+  showArea(area, animate) {
+    this.select(null, area.id);
+    this.fit(MapView.around(area), 15, animate);
+  }
+  select(mark, areaId) {
+    this.current = mark;
+    this.fields.forEach((f, id) => f.label.getElement().classList.toggle('current', id === areaId));
+    this.draw();
+  }
+}
+
+/* Two maps side by side with a line to drag. */
+const HALVES = ['left', 'right'];
+class Compare {
+  constructor(map, sources, words) {
+    this.map = map;
+    this.sources = sources;
+    this.share = .5;
+    this.layers = [];
+    this.line = byId('swipe');
+    this.names = HALVES.map(side => byId('half-' + side));
+    this.panes = HALVES.map(side => map.createPane(side));
+    this.panes.forEach(pane => { pane.style.zIndex = 320; });
+    this.line.setAttribute('aria-label', words.compare_line);
+    map.on('move zoomend resize', () => this.cut());
+    this.line.onpointerdown = e => {
+      this.line.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    };
+    this.line.onpointermove = e => {
+      if (!this.line.hasPointerCapture(e.pointerId)) return;
+      const box = map.getContainer().getBoundingClientRect();
+      this.move((e.clientX - box.left) / box.width);
+    };
+    this.line.onkeydown = e => {
+      const by = { ArrowLeft: -.03, ArrowRight: .03 }[e.key];
+      if (by) { this.move(this.share + by); e.preventDefault(); }
+    };
+  }
+  get on() { return this.layers.length > 0; }
+  start(left, right) {
+    this.stop();
+    this.chosen = [left, right];
+    const sources = this.chosen.map(id => this.sources.get(id));
+    this.layers = sources.map((source, i) => source.layer(HALVES[i]).addTo(this.map));
+    this.names.forEach((node, i) => { node.textContent = sources[i].title; });
+    this.hide(false);
+    this.cut();
+  }
+  stop() {
+    this.layers.forEach(layer => layer.remove());
+    this.layers = [];
+    this.hide(true);
+  }
+  hide(hidden) { for (const node of [this.line, ...this.names]) node.hidden = hidden; }
+  move(share) { this.share = Math.min(.97, Math.max(.03, share)); this.cut(); }
+  cut() {
+    if (!this.on) return;
+    const size = this.map.getSize(), start = this.map.containerPointToLayerPoint([0, 0]);
+    const top = start.y, bottom = top + size.y, x = start.x + size.x * this.share;
+    [[start.x, x], [x, start.x + size.x]].forEach(([from, to], i) => {
+      const corners = [[from, top], [to, top], [to, bottom], [from, bottom]];
+      this.panes[i].style.clipPath = `polygon(${corners.map(c => c.join('px ') + 'px')})`;
+    });
+    this.line.style.left = this.share * 100 + '%';
+    this.line.setAttribute('aria-valuenow', Math.round(this.share * 100));
+  }
+}
+
+/* Chooses what lies under the plots: the modern map, an old one over it, or two side by side. */
+class Panel {
+  constructor(map, backgrounds, sheets, words) {
+    Object.assign(this, { map, backgrounds, sheets, words, opacity: .85, oldId: '' });
+    this.sources = new Map([...sheets, ...backgrounds]);
+    this.compare = new Compare(map, this.sources, words);
+    this.node = byId('panel');
+    this.node.open = !isPhone();
+    this.node.firstElementChild.textContent = words.maps;
+    this.node.hidden = this.sources.size < 2;
+    map.createPane('old').style.zIndex = 310;
+    L.DomEvent.disableClickPropagation(this.node);
+    L.DomEvent.disableScrollPropagation(this.node);
+    this.setBackground([...backgrounds.keys()][0]);
+    this.render();
+  }
+  setBackground(id) {
+    this.background?.remove();
+    this.backgroundId = id;
+    this.background = this.backgrounds.get(id).layer('tilePane').addTo(this.map);
+  }
+  setOld(id) {
+    this.old?.remove();
+    this.oldId = id;
+    this.old = id ? this.sheets.get(id).layer('old') : null;
+    this.old?.setOpacity(this.opacity).addTo(this.map);
+  }
+  startCompare(left, right) {
+    this.old?.remove();
+    this.compare.start(left, right);
+  }
+  stopCompare() {
+    this.compare.stop();
+    this.setOld(this.oldId);
+  }
+  /* Draws the controls again and gives the focus back to the one that was used. */
+  render(focus) {
+    const controls = this.compare.on ? [this.comparing()]
+      : [this.choosingBackground(), this.choosingOld(), this.offeringCompare()];
+    this.node.lastElementChild.replaceChildren(...controls.filter(Boolean));
+    if (focus) byId(focus)?.focus();
+  }
+  choosingBackground() {
+    return this.backgrounds.size > 1 && el('fieldset', {}, el('legend', {}, this.words.background),
+      [...this.backgrounds].map(([id, source]) => this.choice(
+        'background', id, source.title, id === this.backgroundId, () => this.setBackground(id))));
+  }
+  choosingOld() {
+    const { words, sheets, oldId } = this, notes = sheets.get(oldId)?.notes ?? [];
+    return sheets.size > 0 && el('fieldset', {}, el('legend', {}, words.old),
+      [['', { title: words.old_none }], ...sheets].map(([id, source]) => this.choice(
+        'old', id, source.title, id === oldId, () => this.setOld(id))),
+      oldId ? this.slider() : '', notes.filter(Boolean).map(text => el('p', {}, text)));
+  }
+  offeringCompare() {
+    const start = () => {
+      const left = this.oldId || [...this.sources.keys()][0];
+      const right = [this.backgroundId, ...this.sources.keys()].find(id => id !== left);
+      this.startCompare(left, right);
+      this.render('left');
+    };
+    return el('fieldset', {}, el('legend', {}, this.words.compare),
+      el('button', { type: 'button', id: 'compare', onclick: start }, this.words.compare_start));
+  }
+  choice(name, id, title, checked, choose) {
+    const key = `${name}-${id}`, onchange = () => { choose(); this.render(key); };
+    return el('label', { className: 'choice' },
+      el('input', { type: 'radio', name, id: key, checked, onchange }), el('span', {}, title));
+  }
+  slider() {
+    const oninput = () => {
+      this.opacity = input.value / 100;
+      this.old.setOpacity(this.opacity);
+    };
+    const input = el('input', { type: 'range', id: 'opacity', min: 10, max: 100,
+      value: this.opacity * 100, oninput });
+    return [el('label', { htmlFor: 'opacity' }, this.words.opacity), input];
+  }
+  comparing() {
+    const { words } = this;
+    const stop = () => { this.stopCompare(); this.render('compare'); };
+    return el('fieldset', {}, el('legend', {}, words.compare), el('p', {}, words.compare_hint),
+      this.side('left', 0), this.side('right', 1),
+      el('button', { type: 'button', onclick: stop }, words.compare_stop));
+  }
+  side(key, i) {
+    const { chosen } = this.compare;
+    const onchange = e => this.startCompare(
+      ...this.compare.chosen.map((id, n) => n === i ? e.target.value : id));
+    return [el('label', { htmlFor: key }, this.words[key]), el('select', { id: key, onchange },
+      [...this.sources].map(([id, source]) => el(
+        'option', { value: id, selected: id === chosen[i] }, source.title)))];
+  }
+}
+
+/* ---------- the page ---------- */
+
+/* Keeps the left side and the map in step with the address (#p-<plot>, #a-<field>). */
+class Page {
+  constructor(data) {
+    this.data = data;
+    this.side = byId('side');
+    this.map = this.buildMap();
+    const card = new PlotCard(data);
+    this.list = new ListView(data, card);
+    this.area = new AreaView(data, card);
+    this.story = new StoryView(data, plot => this.map.showPlot(plot, !calm));
+    this.listScroll = 0;
+    this.side.addEventListener('scroll', () => {
+      if (this.atList) this.listScroll = this.side.scrollTop;
+    });
+    addEventListener('hashchange', () => this.show(true));
+    this.show(false);
+  }
+  /* With nothing to show on a map, a map of the whole world would only be in the way. */
+  buildMap() {
+    const { data } = this, { words } = data;
+    if (!data.areas.length && !data.sheets.length && !data.plots.some(p => p.drawing)) {
+      document.body.classList.add('no-map');
+      return null;
+    }
+    byId('place').setAttribute('aria-label', words.map);
+    const notice = new Notice(byId('notice'));
+    const backgrounds = new Map(data.tiles.map(
+      (t, i) => ['tiles-' + i, new Tiles(t, words, notice)]));
+    const sheets = new Map(data.sheets.map(s => ['sheet-' + s.id, new Sheet(s, words, notice)]));
+    const view = new MapView(data, sheets.values(), hash => { location.hash = hash; });
+    new Panel(view.map, backgrounds, sheets, words);
+    const bigger = byId('bigger');
+    bigger.textContent = words.bigger;
+    bigger.onclick = () => {
+      const big = document.body.classList.toggle('big-map');
+      bigger.textContent = big ? words.smaller : words.bigger;
+    };
+    return view;
+  }
+  show(moved) {
+    const [, kind, id] = /^#([ap])-(.+)$/.exec(location.hash) || [];
+    const item = this.data[kind === 'p' ? 'plots' : 'areas'].find(x => x.id === id);
+    const view = !item ? this.list : kind === 'p' ? this.story : this.area;
+    this.atList = !item;
+    const footer = el('footer', {}, this.data.footer.map(text => el('p', {}, text)));
+    this.side.replaceChildren(view.render(item), footer);
+    this.side.scrollTop = item ? 0 : this.listScroll;
+    document.title = (item ? (item.title || item.name) + ' · ' : '') + this.data.title;
+    if (moved) this.side.querySelector('h1').focus({ preventScroll: true });
+    if (!this.map) return;
+    if (!item) this.map.select(null, null);
+    else if (kind === 'p') this.map.showPlot(item, moved && !calm);
+    else this.map.showArea(item, moved && !calm);
+  }
+}
+
+new Page(JSON.parse(byId('data').textContent));
+</script>
+</body>
+</html>
